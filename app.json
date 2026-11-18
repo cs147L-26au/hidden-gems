@@ -30,6 +30,14 @@
           "resizeMode": "contain",
           "backgroundColor": "#ffffff"
         }
+      ],
+      "expo-status-bar",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Hidden Gems uses your location to show where you are on the map and check whether you're close enough to collect a gem.",
+          "locationAlwaysAndWhenInUsePermission": "Hidden Gems uses your location to show where you are on the map and check whether you're close enough to collect a gem."
+        }
       ]
     ],
     "experiments": {
