@@ -17,7 +17,7 @@ import { colors } from "@/theme/colors";
 export function timeAgo(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
   const days = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-  if (days <= 0) return "today";
+  if (days <= 0) return "Today";
   if (days === 1) return "1 day ago";
   if (days < 14) return `${days} days ago`;
   return `${Math.floor(days / 7)} weeks ago`;
