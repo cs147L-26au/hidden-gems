@@ -7,12 +7,12 @@ import { useGems } from "@/context/GemsContext";
 import { useUnlockedGems } from "@/context/UnlockedGemsContext";
 import type { Gem } from "@/data/types";
 import { useLocation } from "@/hooks/useLocation";
-import { isOwnGem } from "@/lib/currentUser";
-import { deleteGemMedia } from "@/lib/gemMedia";
+import { CURRENT_USER, isOwnGem, isOwnReply } from "@/lib/currentUser";
+import { deleteGemMedia, saveGemMedia } from "@/lib/gemMedia";
 
 export default function GemDetailRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { getGem, deleteGem } = useGems();
+  const { getGem, updateGem, deleteGem } = useGems();
   // Keeps a just-deleted gem on screen while it closes, instead of "Gem not found."
   const [deleted, setDeleted] = useState<Gem | null>(null);
   const gem = getGem(id) ?? deleted;
@@ -51,6 +51,9 @@ export default function GemDetailRoute() {
           setDeleted(gem);
           deleteGem(gem.id);
           deleteGemMedia(gem.photoUrl);
+          gem.replies.forEach((reply) => {
+            deleteGemMedia(reply.photoUrl);
+          });
           router.dismissTo("/");
         },
       },
@@ -71,6 +74,46 @@ export default function GemDetailRoute() {
       onReturnToMap={() => router.dismissTo("/")}
       onEdit={() => router.push({ pathname: "/edit/[id]", params: { id: gem.id } })}
       onDelete={confirmDelete}
+      onReply={async ({ text, photoUri }) => {
+        const replyId = `reply-${Date.now()}`;
+        const photoUrl = photoUri
+          ? await saveGemMedia(photoUri, `${gem.id}-${replyId}-photo`)
+          : undefined;
+        updateGem({
+          ...gem,
+          replies: [
+            ...gem.replies,
+            {
+              id: replyId,
+              authorId: CURRENT_USER.id,
+              authorName: CURRENT_USER.name,
+              authorAvatarUrl: CURRENT_USER.avatarUrl,
+              text: text.trim(),
+              createdAt: new Date().toISOString(),
+              photoUrl,
+            },
+          ],
+        });
+      }}
+      onEditReply={(replyId, text) => {
+        const reply = gem.replies.find((item) => item.id === replyId);
+        if (!reply || !isOwnReply(reply)) return;
+        updateGem({
+          ...gem,
+          replies: gem.replies.map((item) =>
+            item.id === replyId ? { ...item, text: text.trim() } : item
+          ),
+        });
+      }}
+      onDeleteReply={(replyId) => {
+        const reply = gem.replies.find((item) => item.id === replyId);
+        if (!reply || !isOwnReply(reply)) return;
+        deleteGemMedia(reply.photoUrl);
+        updateGem({
+          ...gem,
+          replies: gem.replies.filter((item) => item.id !== replyId),
+        });
+      }}
     />
   );
 }

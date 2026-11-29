@@ -14,7 +14,7 @@ case "${1:-}" in
   shopping-center) coords="37.4432,-122.1719" ;;  # yoitsnatalia — friend's gem
   coho)            coords="37.4253,-122.1700" ;;  # cubbot — your own gem
   dish)            coords="37.4089,-122.1611" ;;  # cubbot — your own gem
-  far)             coords="37.4347,-122.1610" ;;  # Stanford Stadium, > 0.09 mi from every gem
+  far)             coords="37.4347,-122.1610" ;;  # Stanford Stadium, > 0.1 mi from every gem
   *)
     echo "Usage: $0 {quad|hoover|university-ave|lagunita|shopping-center|coho|dish|far}" >&2
     exit 1

@@ -1,10 +1,21 @@
-import { useRef, useState } from "react";
-import { PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import {
+  KeyboardAvoidingView,
+  Keyboard,
+  PanResponder,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 
 import { CollectBar, READY_TO_COLLECT, TOO_FAR_TO_COLLECT } from "@/components/gem/CollectBar";
 import { GemPost } from "@/components/gem/GemPost";
+import { ReplyComposer } from "@/components/gem/ReplyList";
 import { OwnerMenuButton, OwnerMenuOverlay } from "@/components/gem/OwnerPostMenu";
 import { useCollectFx } from "@/context/CollectFxContext";
 import type { ViewHandle, WindowRect } from "@/context/CollectFxContext";
@@ -25,6 +36,9 @@ interface GemDetailScreenProps {
   /** Owner only. */
   onEdit: () => void;
   onDelete: () => void;
+  onReply: (reply: { text: string; photoUri?: string }) => Promise<void>;
+  onEditReply: (replyId: string, text: string) => void;
+  onDeleteReply: (replyId: string) => void;
 }
 
 /** The top bar caps text growth so the post keeps room. */
@@ -64,6 +78,9 @@ export function GemDetailScreen({
   onReturnToMap,
   onEdit,
   onDelete,
+  onReply,
+  onEditReply,
+  onDeleteReply,
 }: GemDetailScreenProps) {
   const insets = useSafeAreaInsets();
   const fx = useCollectFx();
@@ -72,7 +89,17 @@ export function GemDetailScreen({
   const [actionBarHeight, setActionBarHeight] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
   const handleRef = useRef<ViewHandle>(null);
+
+  useEffect(() => {
+    const show = Keyboard.addListener("keyboardDidShow", () => setKeyboardVisible(true));
+    const hide = Keyboard.addListener("keyboardDidHide", () => setKeyboardVisible(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
 
   const distance = userCoords ? distanceMeters(userCoords, gem.coords) : null;
   const eligible = !revealed && !!userCoords && isWithinCollectRadius(userCoords, gem.coords);
@@ -126,7 +153,10 @@ export function GemDetailScreen({
   const showActionBar = !revealed;
 
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    >
       <View style={[styles.flex, { paddingTop: insets.top }]}>
         <View style={styles.topBar}>
           <Pressable
@@ -144,13 +174,33 @@ export function GemDetailScreen({
         </View>
 
         <ScrollView
+          style={styles.flex}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           contentContainerStyle={[
             styles.scrollContent,
             { paddingBottom: (showActionBar ? actionBarHeight : 0) + 24 },
           ]}
         >
-          <GemPost gem={gem} revealed={revealed} collected={collected} distance={distance} />
+          <GemPost
+            gem={gem}
+            revealed={revealed}
+            collected={collected}
+            distance={distance}
+            onEditReply={onEditReply}
+            onDeleteReply={onDeleteReply}
+          />
         </ScrollView>
+        {revealed && (
+          <View
+            style={[
+              styles.replyComposerBar,
+              { paddingBottom: keyboardVisible ? 10 : Math.max(insets.bottom, 12) },
+            ]}
+          >
+            <ReplyComposer onReply={onReply} />
+          </View>
+        )}
       </View>
 
       {showActionBar && (
@@ -178,7 +228,7 @@ export function GemDetailScreen({
           onDelete={onDelete}
         />
       )}
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -220,6 +270,13 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: 16,
     paddingTop: 4,
+  },
+  replyComposerBar: {
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    backgroundColor: "#17161F",
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "rgba(255,255,255,0.12)",
   },
   actionBar: {
     position: "absolute",

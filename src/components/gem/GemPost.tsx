@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Animated, Image, Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  Animated,
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 
 import { timeAgo } from "@/components/gem/GemCard";
@@ -8,7 +15,6 @@ import { TagChips } from "@/components/gem/TagChips";
 import { PinIcon } from "@/components/icons/NavIcons";
 import type { Gem } from "@/data/types";
 import { useReduceMotion } from "@/hooks/useReduceMotion";
-import { formatCoords } from "@/lib/address";
 import { formatDistance } from "@/lib/distance";
 import { openWalkingDirections } from "@/lib/directions";
 
@@ -23,6 +29,8 @@ interface GemPostProps {
   distance: number | null;
   /** Look only, for checking a gem before it's posted. */
   preview?: boolean;
+  onEditReply?: (replyId: string, text: string) => void;
+  onDeleteReply?: (replyId: string) => void;
 }
 
 function WalkIcon() {
@@ -43,7 +51,13 @@ function WalkIcon() {
 function CheckIcon() {
   return (
     <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
-      <Path d="M5 12.5l4.5 4.5L19 7.5" stroke="#9FE3B8" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+      <Path
+        d="M5 12.5l4.5 4.5L19 7.5"
+        stroke="#9FE3B8"
+        strokeWidth={3}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </Svg>
   );
 }
@@ -52,7 +66,15 @@ function CheckIcon() {
  * A gem's post. The gem screen and the Add a Gem preview both render this,
  * so what's hidden in one is always hidden in the other.
  */
-export function GemPost({ gem, revealed, collected, distance, preview = false }: GemPostProps) {
+export function GemPost({
+  gem,
+  revealed,
+  collected,
+  distance,
+  preview = false,
+  onEditReply,
+  onDeleteReply,
+}: GemPostProps) {
   const reduceMotion = useReduceMotion();
   const [showBlur, setShowBlur] = useState(!revealed);
   const blurOpacity = useRef(new Animated.Value(revealed ? 0 : 1)).current;
@@ -65,9 +87,11 @@ export function GemPost({ gem, revealed, collected, distance, preview = false }:
       setShowBlur(false);
       return;
     }
-    Animated.timing(blurOpacity, { toValue: 0, duration: REVEAL_MS, useNativeDriver: true }).start(() =>
-      setShowBlur(false)
-    );
+    Animated.timing(blurOpacity, {
+      toValue: 0,
+      duration: REVEAL_MS,
+      useNativeDriver: true,
+    }).start(() => setShowBlur(false));
   }, [revealed, showBlur, reduceMotion, blurOpacity]);
 
   return (
@@ -86,7 +110,9 @@ export function GemPost({ gem, revealed, collected, distance, preview = false }:
             <Image
               source={{ uri: gem.photoUrl }}
               style={styles.photo}
-              accessibilityLabel={revealed ? `Photo of ${gem.locationLabel}` : undefined}
+              accessibilityLabel={
+                revealed ? `Photo of ${gem.locationLabel}` : undefined
+              }
             />
             {showBlur && (
               <Animated.View
@@ -94,12 +120,15 @@ export function GemPost({ gem, revealed, collected, distance, preview = false }:
                 pointerEvents="none"
                 accessibilityLabel="Blurred photo"
               >
-                <Image source={{ uri: gem.photoUrl }} style={styles.photo} blurRadius={40} />
+                <Image
+                  source={{ uri: gem.photoUrl }}
+                  style={styles.photo}
+                  blurRadius={40}
+                />
                 <View style={styles.blurScrim} />
               </Animated.View>
             )}
           </View>
-          {!revealed && <Text style={styles.photoCaption}>Photo revealed after collecting.</Text>}
         </View>
       )}
 
@@ -109,7 +138,10 @@ export function GemPost({ gem, revealed, collected, distance, preview = false }:
         </Text>
         <View style={styles.metaRow}>
           {collected && (
-            <View style={styles.inlineRow} accessibilityLabel="Status: Collected">
+            <View
+              style={styles.inlineRow}
+              accessibilityLabel="Status: Collected"
+            >
               <CheckIcon />
               <Text style={styles.collected}>Collected</Text>
             </View>
@@ -120,7 +152,10 @@ export function GemPost({ gem, revealed, collected, distance, preview = false }:
           {/* Opens the device's Maps app with walking directions (coordinates
               only, so an uncollected gem's place name stays hidden). */}
           <Pressable
-            style={({ pressed }) => [styles.takeMeThere, pressed && styles.takeMeTherePressed]}
+            style={({ pressed }) => [
+              styles.takeMeThere,
+              pressed && styles.takeMeTherePressed,
+            ]}
             onPress={() => openWalkingDirections(gem.coords)}
             disabled={preview}
             accessibilityRole="button"
@@ -136,19 +171,17 @@ export function GemPost({ gem, revealed, collected, distance, preview = false }:
             <Text style={styles.location}>{gem.locationLabel}</Text>
           </View>
         )}
-        {gem.address && <Text style={styles.address}>{gem.address}</Text>}
-        <Text style={styles.address}>{formatCoords(gem.coords)}</Text>
       </View>
-
-      {revealed ? (
-        <Text style={styles.description}>{gem.description}</Text>
-      ) : (
-        <Text style={styles.lockedNote}>The place name and description unlock after collecting.</Text>
-      )}
 
       <TagChips tags={gem.tags} />
 
-      {revealed && <ReplyList replies={gem.replies} />}
+      {revealed && (
+        <ReplyList
+          replies={gem.replies}
+          onEditReply={onEditReply}
+          onDeleteReply={onDeleteReply}
+        />
+      )}
     </View>
   );
 }

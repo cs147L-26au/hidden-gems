@@ -21,7 +21,7 @@ interface GemsContextValue {
   /** Gems the user posted (newest first), then the sample gems. */
   gems: Gem[];
   getGem: (id: string) => Gem | undefined;
-  addGem: (gem: Gem) => void;
+  addGem: (gem: Gem) => Promise<void>;
   /** Replaces the gem with the same id. */
   updateGem: (gem: Gem) => void;
   deleteGem: (id: string) => void;
@@ -30,21 +30,49 @@ interface GemsContextValue {
 const GemsContext = createContext<GemsContextValue | null>(null);
 
 function withCurrentPhoto(gem: Gem): Gem {
-  return { ...gem, photoUrl: currentMediaUri(gem.photoUrl) };
+  return {
+    ...gem,
+    photoUrl: currentMediaUri(gem.photoUrl),
+    replies: gem.replies.map((reply) => ({
+      ...reply,
+      photoUrl: currentMediaUri(reply.photoUrl),
+    })),
+  };
 }
 
 const isSample = (id: string) => SEED_GEMS.some((gem) => gem.id === id);
 
 /**
  * Every gem on the map, the Chest, and the gem screen comes from here, so
- * posting, editing or deleting one shows up everywhere right away. Changes
- * are saved on the device until there's a backend.
+ * posting, editing or deleting one shows up everywhere right away. Local
+ * changes are persisted on the device.
  */
 export function GemsProvider({ children }: { children: ReactNode }) {
   const [saved, setSaved] = useState<SavedGems>({ created: [], sampleChanges: {} });
   const [loaded, setLoaded] = useState(false);
+  const savedRef = useRef(saved);
+  const loadedRef = useRef(false);
+  const loadWaitersRef = useRef<Array<() => void>>([]);
+  const writeQueueRef = useRef<Promise<void>>(Promise.resolve());
   // Only save after a real change, so a failed load never erases what's stored.
   const changedRef = useRef(false);
+
+  const waitForLoad = useCallback(
+    () =>
+      loadedRef.current
+        ? Promise.resolve()
+        : new Promise<void>((resolve) => loadWaitersRef.current.push(resolve)),
+    []
+  );
+
+  const persistSaved = useCallback((snapshot: SavedGems) => {
+    const write = writeQueueRef.current.then(async () => {
+      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot.created));
+      await AsyncStorage.setItem(SAMPLE_CHANGES_KEY, JSON.stringify(snapshot.sampleChanges));
+    });
+    writeQueueRef.current = write.catch(() => undefined);
+    return write;
+  }, []);
 
   useEffect(() => {
     void (async () => {
@@ -59,34 +87,48 @@ export function GemsProvider({ children }: { children: ReactNode }) {
           sampleChanges[id] = gem && withCurrentPhoto(gem);
         }
         // Merge, in case something changed before the saved gems loaded.
-        setSaved((prev) => ({
-          created: [...prev.created, ...created],
-          sampleChanges: { ...sampleChanges, ...prev.sampleChanges },
-        }));
+        const merged: SavedGems = {
+          created: [...savedRef.current.created, ...created],
+          sampleChanges: { ...sampleChanges, ...savedRef.current.sampleChanges },
+        };
+        savedRef.current = merged;
+        setSaved(merged);
       } catch {
         // A corrupt entry shouldn't take the map down; start fresh.
       }
+      loadedRef.current = true;
       setLoaded(true);
+      loadWaitersRef.current.splice(0).forEach((resolve) => resolve());
     })();
   }, []);
 
   useEffect(() => {
-    if (!loaded || !changedRef.current) return;
-    Promise.all([
-      AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(saved.created)),
-      AsyncStorage.setItem(SAMPLE_CHANGES_KEY, JSON.stringify(saved.sampleChanges)),
-    ]).catch((error: unknown) => console.warn("Couldn't save gems", error));
-  }, [saved, loaded]);
+    if (!loaded || !changedRef.current || saved !== savedRef.current) return;
+    void persistSaved(saved).catch((error: unknown) => console.warn("Couldn't save gems", error));
+  }, [saved, loaded, persistSaved]);
 
   const change = useCallback((apply: (prev: SavedGems) => SavedGems) => {
     changedRef.current = true;
-    setSaved(apply);
+    const next = apply(savedRef.current);
+    savedRef.current = next;
+    setSaved(next);
   }, []);
 
-  const addGem = useCallback(
-    (gem: Gem) => change((prev) => ({ ...prev, created: [gem, ...prev.created] })),
-    [change]
-  );
+  const addGem = useCallback(async (gem: Gem) => {
+    await waitForLoad();
+    const previous = savedRef.current;
+    const alreadyAdded = previous.created.some((other) => other.id === gem.id);
+    const next: SavedGems = {
+      ...previous,
+      created: alreadyAdded
+        ? previous.created.map((other) => (other.id === gem.id ? gem : other))
+        : [gem, ...previous.created],
+    };
+    changedRef.current = true;
+    savedRef.current = next;
+    setSaved(next);
+    await persistSaved(next);
+  }, [persistSaved, waitForLoad]);
 
   const updateGem = useCallback(
     (gem: Gem) =>

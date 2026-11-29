@@ -12,6 +12,25 @@ import { useGems } from "@/context/GemsContext";
 import type { Coordinates, Gem } from "@/data/types";
 import { gemFromDraft } from "@/lib/draftGem";
 import { deleteGemMedia, saveGemMedia } from "@/lib/gemMedia";
+import { getOrCreateAnonymousUser } from "@/lib/supabase";
+
+const PHOTO_UPLOAD_MESSAGE = "Photo uploads aren't connected yet. Remove the photo to publish; your draft is kept.";
+const LOCAL_SAVE_RETRY_MESSAGE = "Gem saved to Supabase. Retry saving it on this device.";
+
+function describePublishError(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (typeof error === "string") return error;
+  if (typeof error !== "object" || error === null) return String(error);
+
+  const record = error as Record<string, unknown>;
+  const details = ["message", "details", "hint", "code"]
+    .map((field) => record[field])
+    .filter((value): value is string => typeof value === "string");
+
+  return details.length
+    ? details.join(" · ")
+    : `Unrecognized error object; fields: ${Object.keys(record).join(", ") || "none"}`;
+}
 
 export default function AddReviewStep() {
   const insets = useSafeAreaInsets();
@@ -21,7 +40,8 @@ export default function AddReviewStep() {
   const [mode, setMode] = useState<PreviewMode>("locked");
   const [previewedAt] = useState(() => new Date().toISOString());
   const [publishing, setPublishing] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failureMessage, setFailureMessage] = useState<string | null>(null);
+  const [pendingLocalGem, setPendingLocalGem] = useState<Gem | null>(null);
   // State updates too late to stop a fast double tap from posting twice.
   const publishingRef = useRef(false);
 
@@ -49,30 +69,76 @@ export default function AddReviewStep() {
 
   const publish = async () => {
     if (publishingRef.current || blocker || !draft.coords) return;
+    if (!editing && !pendingLocalGem && draft.photoUri) {
+      setFailureMessage(PHOTO_UPLOAD_MESSAGE);
+      return;
+    }
+
     publishingRef.current = true;
     setPublishing(true);
-    setFailed(false);
+    setFailureMessage(null);
     try {
       if (editing) {
         await saveEdits(editing, draft.coords);
         return;
       }
-      const id = `gem-${Date.now()}`;
-      const photoUrl = draft.photoUri ? await saveGemMedia(draft.photoUri, id) : undefined;
-      addGem(gemFromDraft(draft, draft.coords, { id, photoUrl, createdAt: new Date().toISOString(), replies: [] }));
+
+      let gemToSave = pendingLocalGem;
+      if (!gemToSave) {
+        const { supabase, userId } = await getOrCreateAnonymousUser();
+        const { data, error } = await supabase
+          .from("gems")
+          .insert({
+            title: draft.title.trim(),
+            description: draft.description.trim(),
+            location_label: draft.locationLabel.trim(),
+            latitude: draft.coords.latitude,
+            longitude: draft.coords.longitude,
+            address: draft.address,
+            tags: draft.tags,
+            photo_path: null,
+            author_id: userId,
+          })
+          .select("id")
+          .single();
+
+        if (error) throw error;
+        if (!data) throw new Error("Supabase did not return the saved gem ID.");
+
+        gemToSave = gemFromDraft(draft, draft.coords, {
+          id: data.id,
+          photoUrl: undefined,
+          createdAt: new Date().toISOString(),
+          replies: [],
+        });
+        setPendingLocalGem(gemToSave);
+      }
+
+      try {
+        await addGem(gemToSave);
+      } catch {
+        setFailureMessage(LOCAL_SAVE_RETRY_MESSAGE);
+        return;
+      }
+
       // Clear the steps first, so Android's back button can't reopen a posted gem.
       router.dismissAll();
-      router.push({ pathname: "/add/published", params: { id } });
-    } catch {
+      router.push({ pathname: "/add/published", params: { id: gemToSave.id } });
+    } catch (error) {
+      setFailureMessage(describePublishError(error));
+    } finally {
       publishingRef.current = false;
       setPublishing(false);
-      setFailed(true);
     }
   };
 
   return (
     <View style={[addStyles.screen, { paddingTop: insets.top }]}>
-      <AddFlowHeader step={3} title="Preview" onBack={() => router.back()} />
+      <AddFlowHeader
+        step={3}
+        title="Preview"
+        onBack={publishing || pendingLocalGem ? undefined : () => router.back()}
+      />
 
       {/* Stays put while the preview scrolls, so switching is always one tap. */}
       <PreviewToggle mode={mode} onChange={changeMode} />
@@ -95,16 +161,32 @@ export default function AddReviewStep() {
             grow
             label="Edit location"
             onPress={() => router.dismissTo(stepHref(editing, "location"))}
-            disabled={publishing}
+            disabled={publishing || !!pendingLocalGem}
           />
-          <SecondaryButton grow label="Edit details" onPress={() => router.back()} disabled={publishing} />
+          <SecondaryButton
+            grow
+            label="Edit details"
+            onPress={() => router.back()}
+            disabled={publishing || !!pendingLocalGem}
+          />
         </View>
       </ScrollView>
 
       <AddFlowActionBar
-        hint={failed ? "Couldn't save your picture. Try again, or go back and change it." : blocker}
+        hint={
+          failureMessage ??
+          (draft.photoUri && !editing && !pendingLocalGem ? PHOTO_UPLOAD_MESSAGE : blocker)
+        }
         label={
-          editing ? (publishing ? "Saving…" : "Save changes") : publishing ? "Publishing…" : "Publish gem"
+          editing
+            ? publishing
+              ? "Saving…"
+              : "Save changes"
+            : publishing
+              ? "Publishing…"
+              : pendingLocalGem
+                ? "Retry device save"
+                : "Publish gem"
         }
         disabled={publishing || !!blocker}
         onPress={() => void publish()}
