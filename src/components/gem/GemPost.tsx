@@ -171,7 +171,6 @@ export function GemPost({
             <Text style={styles.location}>{gem.locationLabel}</Text>
           </View>
         )}
-        {gem.address && <Text style={styles.address}>{gem.address}</Text>}
       </View>
 
       <TagChips tags={gem.tags} />

@@ -27,7 +27,13 @@ interface ReplyDraft {
 
 function PhotoAddIcon() {
   return (
-    <Svg width={28} height={28} viewBox="0 0 24 24" fill="none" accessibilityLabel="Add photo">
+    <Svg
+      width={28}
+      height={28}
+      viewBox="0 0 24 24"
+      fill="none"
+      accessibilityLabel="Add photo"
+    >
       <Path
         d="M4 6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6Z"
         stroke="#ffffff"
@@ -42,7 +48,14 @@ function PhotoAddIcon() {
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <Circle cx={19} cy={18.5} r={4.1} fill="#A64DFF" stroke="#3A374C" strokeWidth={1} />
+      <Circle
+        cx={19}
+        cy={18.5}
+        r={4.1}
+        fill="#A64DFF"
+        stroke="#3A374C"
+        strokeWidth={1}
+      />
       <Path
         d="M19 16.5v4m-2-2h4"
         stroke="#ffffff"
@@ -58,6 +71,11 @@ export function ReplyList({
   onEditReply,
   onDeleteReply,
 }: ReplyListProps) {
+  const newestFirst = [...replies].sort(
+    (first, second) =>
+      new Date(second.createdAt).getTime() - new Date(first.createdAt).getTime(),
+  );
+
   return (
     <View style={styles.container}>
       <Text style={styles.heading} accessibilityRole="header">
@@ -66,7 +84,7 @@ export function ReplyList({
       {replies.length === 0 ? (
         <Text style={styles.empty}>No replies yet</Text>
       ) : (
-        replies.map((reply) => (
+        newestFirst.map((reply) => (
           <ReplyItem
             key={reply.id}
             reply={reply}
@@ -77,6 +95,17 @@ export function ReplyList({
       )}
     </View>
   );
+}
+
+function formatReplyTimestamp(createdAt: string): string {
+  const date = new Date(createdAt);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
 }
 
 function ReplyItem({
@@ -116,7 +145,10 @@ function ReplyItem({
     <View style={styles.row}>
       <Image source={{ uri: reply.authorAvatarUrl }} style={styles.avatar} />
       <View style={styles.bubble}>
-        <Text style={styles.author}>{reply.authorName}</Text>
+        <View style={styles.replyHeader}>
+          <Text style={styles.author}>{reply.authorName}</Text>
+          <Text style={styles.timestamp}>{formatReplyTimestamp(reply.createdAt)}</Text>
+        </View>
         {editing ? (
           <TextInput
             style={[styles.input, styles.editInput]}
@@ -195,12 +227,12 @@ export function ReplyComposer({
 }) {
   const [text, setText] = useState("");
   const [photoUri, setPhotoUri] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  const sendingRef = useRef(false);
+  const [pickingPhoto, setPickingPhoto] = useState(false);
+  const [sendInProgress, setSendInProgress] = useState(false);
   const hasContent = !!text.trim() || !!photoUri;
 
   const addPhoto = async () => {
-    setBusy(true);
+    setPickingPhoto(true);
     try {
       const uri = await pickPhoto();
       if (uri) setPhotoUri(uri);
@@ -210,23 +242,18 @@ export function ReplyComposer({
         "Please try again or choose a different one.",
       );
     } finally {
-      setBusy(false);
+      setPickingPhoto(false);
     }
   };
 
-  const sendReply = async () => {
-    if (!hasContent || busy || sendingRef.current) return;
-    sendingRef.current = true;
-    setBusy(true);
+  const submitReply = async () => {
+    if (!hasContent || pickingPhoto) return;
     try {
       await onReply({ text: text.trim(), photoUri });
       setText("");
       setPhotoUri(undefined);
     } catch {
       Alert.alert("Couldn't send your reply", "Please try again.");
-    } finally {
-      sendingRef.current = false;
-      setBusy(false);
     }
   };
 
@@ -268,31 +295,66 @@ export function ReplyComposer({
             pressed && styles.buttonPressed,
           ]}
           onPress={() => void addPhoto()}
-          disabled={busy}
+          disabled={pickingPhoto || sendInProgress}
           accessibilityRole="button"
           accessibilityLabel="Add a photo"
-          accessibilityState={{ disabled: busy }}
+          accessibilityState={{ disabled: pickingPhoto || sendInProgress }}
           accessibilityHint="Opens your photo library"
         >
           <PhotoAddIcon />
         </Pressable>
-        <Pressable
-          style={({ pressed }) => [
-            styles.sendButton,
-            (!hasContent || busy) && styles.sendButtonDisabled,
-            pressed && hasContent && !busy && styles.buttonPressed,
-          ]}
-          onPress={() => void sendReply()}
-          disabled={!hasContent || busy}
-          accessibilityRole="button"
-          accessibilityLabel="Send reply"
-          accessibilityState={{ disabled: !hasContent || busy }}
-          accessibilityHint="Posts this reply to the gem"
-        >
-          <Text style={styles.sendText}>{busy ? "Sending…" : "Send"}</Text>
-        </Pressable>
+        <SendReplyButton
+          disabled={!hasContent || pickingPhoto}
+          onSend={submitReply}
+          onSendingChange={setSendInProgress}
+        />
       </View>
     </View>
+  );
+}
+
+function SendReplyButton({
+  disabled,
+  onSend,
+  onSendingChange,
+}: {
+  disabled: boolean;
+  onSend: () => Promise<void>;
+  onSendingChange: (sending: boolean) => void;
+}) {
+  const [sending, setSending] = useState(false);
+  const sendingRef = useRef(false);
+
+  const handleSend = async () => {
+    if (disabled || sendingRef.current) return;
+    sendingRef.current = true;
+    setSending(true);
+    onSendingChange(true);
+    try {
+      await onSend();
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
+      onSendingChange(false);
+    }
+  };
+
+  return (
+    <Pressable
+      style={({ pressed }) => [
+        styles.sendButton,
+        (disabled || sending) && styles.sendButtonDisabled,
+        pressed && !disabled && !sending && styles.buttonPressed,
+      ]}
+      onPress={() => void handleSend()}
+      disabled={disabled || sending}
+      accessibilityRole="button"
+      accessibilityLabel="Send reply"
+      accessibilityState={{ disabled: disabled || sending }}
+      accessibilityHint="Posts this reply to the gem"
+    >
+      <Text style={styles.sendText}>{sending ? "Sending…" : "Send"}</Text>
+    </Pressable>
   );
 }
 
@@ -350,6 +412,17 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     fontWeight: "700",
     fontSize: 15,
+  },
+  replyHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  timestamp: {
+    color: "#A9A5C9",
+    fontSize: 12,
+    flexShrink: 1,
   },
   text: {
     color: "#E2E0EE",
