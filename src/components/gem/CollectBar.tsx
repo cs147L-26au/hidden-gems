@@ -5,14 +5,14 @@ import type { GestureResponderHandlers } from "react-native";
 import { GEM_PURPLE, GemStateIcon } from "@/components/icons/GemStateIcon";
 import type { ViewHandle } from "@/context/CollectFxContext";
 import type { Gem } from "@/data/types";
-import { COLLECT_RADIUS_METERS, formatDistance } from "@/lib/distance";
+import { COLLECT_RADIUS_MILES } from "@/lib/distance";
 
 const HANDLE_SIZE = 56;
 /** Caps text growth so the post above keeps room. */
 const CHROME_MAX_SCALE = 1.5;
 
 export const READY_TO_COLLECT = "You're close enough. Tap Collect or drag the gem to your Chest.";
-export const TOO_FAR_TO_COLLECT = `Too far to collect — get within ${formatDistance(COLLECT_RADIUS_METERS)}.`;
+export const TOO_FAR_TO_COLLECT = `Too far to collect — get within ${COLLECT_RADIUS_MILES.toFixed(1)} miles.`;
 
 interface CollectBarProps {
   gem: Gem;

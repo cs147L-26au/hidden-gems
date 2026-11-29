@@ -30,7 +30,14 @@ interface GemsContextValue {
 const GemsContext = createContext<GemsContextValue | null>(null);
 
 function withCurrentPhoto(gem: Gem): Gem {
-  return { ...gem, photoUrl: currentMediaUri(gem.photoUrl) };
+  return {
+    ...gem,
+    photoUrl: currentMediaUri(gem.photoUrl),
+    replies: gem.replies.map((reply) => ({
+      ...reply,
+      photoUrl: currentMediaUri(reply.photoUrl),
+    })),
+  };
 }
 
 const isSample = (id: string) => SEED_GEMS.some((gem) => gem.id === id);

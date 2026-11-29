@@ -5,10 +5,12 @@ export interface Coordinates {
 
 export interface Reply {
   id: string;
+  authorId?: string;
   authorName: string;
   authorAvatarUrl: string;
   text: string;
   createdAt: string;
+  photoUrl?: string;
 }
 
 export interface Gem {
@@ -21,7 +23,7 @@ export interface Gem {
   coords: Coordinates;
   /** Place name; hidden until the gem is collected. */
   locationLabel: string;
-  /** Street address looked up from the coordinates. Always visible, like the coordinates. */
+  /** Street address looked up from the coordinates. Always visible. */
   address?: string;
   /** Optional; blurred until the gem is collected. */
   photoUrl?: string;

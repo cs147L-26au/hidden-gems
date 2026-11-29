@@ -1,10 +1,12 @@
 import type { Coordinates } from "@/data/types";
 
+const METERS_PER_MILE = 1609.344;
+
 /** How close a user must be to a gem's coordinates to collect it. */
-export const COLLECT_RADIUS_METERS = 150;
+export const COLLECT_RADIUS_MILES = 0.1;
+export const COLLECT_RADIUS_METERS = COLLECT_RADIUS_MILES * METERS_PER_MILE;
 
 const EARTH_RADIUS_METERS = 6371000;
-const METERS_PER_MILE = 1609.344;
 
 function toRadians(degrees: number): number {
   return (degrees * Math.PI) / 180;
@@ -29,8 +31,7 @@ export function isWithinCollectRadius(a: Coordinates, b: Coordinates): boolean {
 }
 
 /**
- * Every user-facing distance is in miles. Two decimals under a mile
- * (0.09 mi is the unlock radius, so tenths would be too coarse), one
+ * Every user-facing distance is in miles. Two decimals under a mile, one
  * decimal under ten miles, whole miles beyond that.
  */
 export function formatDistance(meters: number): string {
