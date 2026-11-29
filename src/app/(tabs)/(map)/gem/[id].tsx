@@ -1,15 +1,21 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { useState } from "react";
+import { ActivityIndicator, Alert, StyleSheet, Text, View } from "react-native";
 
 import { GemDetailScreen } from "@/components/gem/GemDetailScreen";
+import { useGems } from "@/context/GemsContext";
 import { useUnlockedGems } from "@/context/UnlockedGemsContext";
-import { SEED_GEMS } from "@/data/seedGems";
+import type { Gem } from "@/data/types";
 import { useLocation } from "@/hooks/useLocation";
 import { isOwnGem } from "@/lib/currentUser";
+import { deleteGemMedia } from "@/lib/gemMedia";
 
 export default function GemDetailRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const gem = SEED_GEMS.find((candidate) => candidate.id === id);
+  const { getGem, deleteGem } = useGems();
+  // Keeps a just-deleted gem on screen while it closes, instead of "Gem not found."
+  const [deleted, setDeleted] = useState<Gem | null>(null);
+  const gem = getGem(id) ?? deleted;
   const { status, coords } = useLocation();
   const { unlockedIds, isUnlocked, unlock } = useUnlockedGems();
 
@@ -35,6 +41,22 @@ export default function GemDetailRoute() {
 
   const collected = !isOwner && isUnlocked(gem.id);
 
+  const confirmDelete = () => {
+    Alert.alert("Delete this post?", `"${gem.title}" will be removed from the map and your Chest. This can't be undone.`, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: () => {
+          setDeleted(gem);
+          deleteGem(gem.id);
+          deleteGemMedia(gem.photoUrl);
+          router.dismissTo("/");
+        },
+      },
+    ]);
+  };
+
   return (
     <GemDetailScreen
       key={gem.id}
@@ -47,6 +69,8 @@ export default function GemDetailRoute() {
       // Pops back to the Map underneath (camera and all), even when the gem
       // was opened from the Chest.
       onReturnToMap={() => router.dismissTo("/")}
+      onEdit={() => router.push({ pathname: "/edit/[id]", params: { id: gem.id } })}
+      onDelete={confirmDelete}
     />
   );
 }

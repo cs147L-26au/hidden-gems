@@ -38,6 +38,14 @@
           "locationWhenInUsePermission": "Hidden Gems uses your location to show where you are on the map and check whether you're close enough to collect a gem.",
           "locationAlwaysAndWhenInUsePermission": "Hidden Gems uses your location to show where you are on the map and check whether you're close enough to collect a gem."
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Hidden Gems uses your photos so you can add one to a gem you post.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
       ]
     ],
     "experiments": {

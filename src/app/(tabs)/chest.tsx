@@ -4,9 +4,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { GemCard } from "@/components/gem/GemCard";
 import { MapIcon } from "@/components/icons/NavIcons";
+import { useGems } from "@/context/GemsContext";
 import { useMapControls } from "@/context/MapControlsContext";
 import { useUnlockedGems } from "@/context/UnlockedGemsContext";
-import { SEED_GEMS } from "@/data/seedGems";
 import type { Gem } from "@/data/types";
 import { useLocation } from "@/hooks/useLocation";
 import { isOwnGem } from "@/lib/currentUser";
@@ -18,12 +18,13 @@ export default function ChestScreen() {
   const { coords } = useLocation();
   const { unlockedIds } = useUnlockedGems();
   const { requestFocus } = useMapControls();
+  const { gems, getGem } = useGems();
 
-  const myGems = SEED_GEMS.filter(isOwnGem);
+  const myGems = gems.filter(isOwnGem);
   // Most recently collected first; the persisted Set keeps insertion order.
   const collected = Array.from(unlockedIds ?? [])
     .reverse()
-    .map((id) => SEED_GEMS.find((gem) => gem.id === id))
+    .map((id) => getGem(id))
     .filter((gem): gem is Gem => !!gem && !isOwnGem(gem));
 
   const openGem = (gem: Gem) => router.push(`/gem/${gem.id}`);

@@ -61,7 +61,8 @@ function ChestTabIcon({ color, focused }: { color: string; focused: boolean }) {
 
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
-  const onGemScreen = usePathname().startsWith("/gem/");
+  const pathname = usePathname();
+  const onGemScreen = pathname.startsWith("/gem/") || pathname.startsWith("/edit/");
 
   return (
     <Tabs
@@ -116,7 +117,7 @@ export default function TabsLayout() {
         options={{
           title: "Add",
           tabBarAccessibilityLabel: "Add a gem",
-          // Not offered while viewing a gem — that screen is about collecting.
+          // Not offered while viewing or editing a gem.
           tabBarItemStyle: onGemScreen ? { display: "none" } : undefined,
           // Same footprint as the other tabs (BeReal-style), with its own pop of color.
           tabBarIcon: () => (
