@@ -17,9 +17,9 @@ import { COLLAPSED_SHEET_HEIGHT, GemFeedSheet } from "@/components/map/GemFeedSh
 import { GemMarker } from "@/components/map/GemMarker";
 import { RecenterButton } from "@/components/map/RecenterButton";
 import { UserLocationDot } from "@/components/map/UserLocationDot";
+import { useGems } from "@/context/GemsContext";
 import { useMapControls } from "@/context/MapControlsContext";
 import { useUnlockedGems } from "@/context/UnlockedGemsContext";
-import { SEED_GEMS } from "@/data/seedGems";
 import type { Gem } from "@/data/types";
 import { useLocation } from "@/hooks/useLocation";
 import { isOwnGem } from "@/lib/currentUser";
@@ -37,6 +37,7 @@ export default function MapScreen() {
   const insets = useSafeAreaInsets();
   const statusMessage = mapLocationMessage(status);
   const { isUnlocked } = useUnlockedGems();
+  const { gems, getGem } = useGems();
   const { isHiddenByFilter, focusRequest } = useMapControls();
   const mapRef = useRef<MapView>(null);
   const sheetRef = useRef<BottomSheet>(null);
@@ -64,7 +65,7 @@ export default function MapScreen() {
 
   const isCollected = (gem: Gem) => !isOwnGem(gem) && isUnlocked(gem.id);
   const visible = (gem: Gem) => !isHiddenByFilter(gem, isUnlocked) || gem.id === focusedGemId;
-  const sliderGems = SEED_GEMS.filter(visible);
+  const sliderGems = gems.filter(visible);
   const markerGems = sliderGems;
 
   useEffect(() => {
@@ -83,7 +84,7 @@ export default function MapScreen() {
   useEffect(() => {
     if (!focusRequest || handledFocusIdRef.current === focusRequest.requestId) return;
     handledFocusIdRef.current = focusRequest.requestId;
-    const gem = SEED_GEMS.find((candidate) => candidate.id === focusRequest.gemId);
+    const gem = getGem(focusRequest.gemId);
     if (!gem) return;
 
     hasCenteredRef.current = true; // don't let a late first fix yank the camera away
@@ -101,7 +102,7 @@ export default function MapScreen() {
       150
     );
     return () => clearTimeout(timer);
-  }, [focusRequest]);
+  }, [focusRequest, getGem]);
 
   const handleRecenter = () => {
     if (!coords) return;

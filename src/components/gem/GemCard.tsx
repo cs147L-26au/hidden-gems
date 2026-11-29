@@ -5,6 +5,7 @@ import { Image, StyleSheet, Text, View } from "react-native";
 import { TouchableOpacity } from "react-native-gesture-handler";
 
 import { TagChips } from "@/components/gem/TagChips";
+import { GemStateIcon } from "@/components/icons/GemStateIcon";
 import { PinIcon } from "@/components/icons/NavIcons";
 import { GemMarker } from "@/components/map/GemMarker";
 import { useUnlockedGems } from "@/context/UnlockedGemsContext";
@@ -78,12 +79,19 @@ export function GemCard({ gem, distanceMeters, onPress, highlighted = false, foo
             <TagChips tags={gem.tags} tone="light" compact maxFontSizeMultiplier={CARD_MAX_SCALE} />
           </View>
           <View style={styles.photoColumn}>
-            <Image
-              source={{ uri: gem.photoUrl }}
-              style={styles.thumbnail}
-              blurRadius={revealed ? 0 : 18}
-              accessibilityLabel={revealed ? `Photo of ${gem.locationLabel}` : "Blurred photo"}
-            />
+            {gem.photoUrl ? (
+              <Image
+                source={{ uri: gem.photoUrl }}
+                style={styles.thumbnail}
+                blurRadius={revealed ? 0 : 18}
+                accessibilityLabel={revealed ? `Photo of ${gem.locationLabel}` : "Blurred photo"}
+              />
+            ) : (
+              // No photo: a gem tile in its spot keeps rows aligned.
+              <View style={[styles.thumbnail, styles.noPhoto]}>
+                <GemStateIcon gem={gem} collected={collected} size={36} />
+              </View>
+            )}
             {distanceMeters !== null && (
               <Text style={styles.distance} numberOfLines={1} maxFontSizeMultiplier={CARD_MAX_SCALE}>
                 {formatDistance(distanceMeters)}
@@ -159,6 +167,11 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 12,
+  },
+  noPhoto: {
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.tagBg,
   },
   distance: {
     fontSize: 13,

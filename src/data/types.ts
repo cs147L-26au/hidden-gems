@@ -21,7 +21,11 @@ export interface Gem {
   coords: Coordinates;
   /** Place name; hidden until the gem is collected. */
   locationLabel: string;
-  photoUrl: string;
+  /** Street address looked up from the coordinates. Always visible, like the coordinates. */
+  address?: string;
+  /** Optional; blurred until the gem is collected. */
+  photoUrl?: string;
+  /** Hidden until the gem is collected. */
   description: string;
   /** at most 3 tags */
   tags: string[];

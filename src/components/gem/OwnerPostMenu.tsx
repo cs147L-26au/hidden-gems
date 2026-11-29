@@ -2,11 +2,6 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { MoreIcon } from "@/components/icons/NavIcons";
 
-const MENU_ITEMS = [
-  { key: "edit", label: "Edit post", destructive: false },
-  { key: "delete", label: "Delete post", destructive: true },
-] as const;
-
 /** Three-dot trigger, shown only on the active user's own posts. */
 export function OwnerMenuButton({ onPress }: { onPress: () => void }) {
   return (
@@ -22,13 +17,20 @@ export function OwnerMenuButton({ onPress }: { onPress: () => void }) {
   );
 }
 
-/**
- * The owner's post menu, rendered as an in-screen overlay rather than an
- * RN <Modal>: the gem screen is already a native full-screen modal and
- * iOS won't present a second one on top of it. Edit and delete aren't
- * built for this checkpoint, so both are disabled with "Coming soon".
- */
-export function OwnerMenuOverlay({ top, onClose }: { top: number; onClose: () => void }) {
+interface OwnerMenuOverlayProps {
+  top: number;
+  onClose: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+}
+
+/** The owner's post menu, drawn over the gem screen. Choosing an item closes it. */
+export function OwnerMenuOverlay({ top, onClose, onEdit, onDelete }: OwnerMenuOverlayProps) {
+  const items = [
+    { label: "Edit post", destructive: false, onPress: onEdit },
+    { label: "Delete post", destructive: true, onPress: onDelete },
+  ];
+
   return (
     <View style={StyleSheet.absoluteFill}>
       <Pressable
@@ -38,21 +40,22 @@ export function OwnerMenuOverlay({ top, onClose }: { top: number; onClose: () =>
         accessibilityLabel="Close post options"
       />
       <View style={[styles.menu, { top }]} accessibilityRole="menu">
-        {MENU_ITEMS.map((item, index) => (
-          <View
-            key={item.key}
-            style={[styles.item, index > 0 && styles.itemDivider]}
+        {items.map((item, index) => (
+          <Pressable
+            key={item.label}
+            style={({ pressed }) => [
+              styles.item,
+              index > 0 && styles.itemDivider,
+              pressed && styles.itemPressed,
+            ]}
+            onPress={() => {
+              onClose();
+              item.onPress();
+            }}
             accessibilityRole="menuitem"
-            accessibilityState={{ disabled: true }}
-            accessibilityLabel={`${item.label}, coming soon`}
           >
-            <Text style={[styles.itemLabel, item.destructive && styles.itemDestructive]}>
-              {item.label}
-            </Text>
-            <View style={styles.soonPill}>
-              <Text style={styles.soonText}>Coming soon</Text>
-            </View>
-          </View>
+            <Text style={[styles.itemLabel, item.destructive && styles.itemDestructive]}>{item.label}</Text>
+          </Pressable>
         ))}
       </View>
     </View>
@@ -90,10 +93,8 @@ const styles = StyleSheet.create({
     elevation: 10,
   },
   item: {
-    flexDirection: "row",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: 10,
+    minHeight: 48,
+    justifyContent: "center",
     paddingHorizontal: 16,
     paddingVertical: 14,
   },
@@ -101,25 +102,16 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: "rgba(255,255,255,0.15)",
   },
+  itemPressed: {
+    backgroundColor: "rgba(255,255,255,0.1)",
+  },
   itemLabel: {
     flexShrink: 1,
     fontSize: 17,
     fontWeight: "600",
-    color: "rgba(255,255,255,0.6)",
+    color: "#ffffff",
   },
   itemDestructive: {
-    color: "rgba(255,140,140,0.7)",
-  },
-  soonPill: {
-    marginLeft: "auto",
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    backgroundColor: "rgba(166,77,255,0.35)",
-  },
-  soonText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#EFE3FF",
+    color: "#FF9C9C",
   },
 });
