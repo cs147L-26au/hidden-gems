@@ -9,7 +9,7 @@ import { useMapControls } from "@/context/MapControlsContext";
 import { useUnlockedGems } from "@/context/UnlockedGemsContext";
 import type { Gem } from "@/data/types";
 import { useLocation } from "@/hooks/useLocation";
-import { isOwnGem } from "@/lib/currentUser";
+import { isGemCollected, isGemOwner } from "@/lib/gemAccess";
 import { distanceMeters } from "@/lib/distance";
 import { colors } from "@/theme/colors";
 
@@ -20,12 +20,22 @@ export default function ChestScreen() {
   const { requestFocus } = useMapControls();
   const { gems, getGem } = useGems();
 
-  const myGems = gems.filter(isOwnGem);
+  const myGems = gems.filter(isGemOwner);
   // Most recently collected first; the persisted Set keeps insertion order.
-  const collected = Array.from(unlockedIds ?? [])
+  const locallyCollected = Array.from(unlockedIds ?? [])
     .reverse()
     .map((id) => getGem(id))
-    .filter((gem): gem is Gem => !!gem && !isOwnGem(gem));
+    .filter(
+      (gem): gem is Gem =>
+        !!gem && gem.source !== "supabase" && !isGemOwner(gem)
+    );
+  const remotelyCollected = gems.filter(
+    (gem) =>
+      gem.source === "supabase" &&
+      !isGemOwner(gem) &&
+      isGemCollected(gem, () => false)
+  );
+  const collected = [...remotelyCollected, ...locallyCollected];
 
   const openGem = (gem: Gem) => router.push(`/gem/${gem.id}`);
   const showOnMap = (gem: Gem) => {

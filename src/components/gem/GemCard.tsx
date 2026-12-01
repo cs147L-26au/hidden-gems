@@ -10,7 +10,7 @@ import { PinIcon } from "@/components/icons/NavIcons";
 import { GemMarker } from "@/components/map/GemMarker";
 import { useUnlockedGems } from "@/context/UnlockedGemsContext";
 import type { Gem } from "@/data/types";
-import { isOwnGem } from "@/lib/currentUser";
+import { isGemCollected, isGemOwner } from "@/lib/gemAccess";
 import { formatDistance } from "@/lib/distance";
 import { colors } from "@/theme/colors";
 
@@ -44,8 +44,8 @@ interface GemCardProps {
  */
 export function GemCard({ gem, distanceMeters, onPress, highlighted = false, footer }: GemCardProps) {
   const { isUnlocked } = useUnlockedGems();
-  const own = isOwnGem(gem);
-  const collected = !own && isUnlocked(gem.id);
+  const own = isGemOwner(gem);
+  const collected = !own && isGemCollected(gem, isUnlocked);
   const revealed = own || collected;
 
   return (
@@ -68,7 +68,7 @@ export function GemCard({ gem, distanceMeters, onPress, highlighted = false, foo
             <Text style={styles.meta} numberOfLines={1} maxFontSizeMultiplier={CARD_MAX_SCALE}>
               {gem.ownerName} · {timeAgo(gem.createdAt)}
             </Text>
-            {revealed && (
+            {revealed && gem.locationLabel.trim().length > 0 && (
               <View style={styles.locationRow}>
                 <PinIcon color={colors.inkMuted} size={12} />
                 <Text style={styles.location} numberOfLines={1} maxFontSizeMultiplier={CARD_MAX_SCALE}>

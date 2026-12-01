@@ -63,19 +63,35 @@ export function GemMarker({ gem, collected, size = 48, pin = false, selected = f
             ]}
           />
         )}
-        <Image
-          source={{ uri: gem.ownerAvatarUrl }}
-          style={[
-            styles.avatar,
-            {
-              width: size,
-              height: size,
-              borderRadius: size / 2,
-              borderColor: ringColor,
-              borderWidth: pin ? 3 : 2,
-            },
-          ]}
-        />
+        {gem.ownerAvatarUrl ? (
+          <Image
+            source={{ uri: gem.ownerAvatarUrl }}
+            style={[
+              styles.avatar,
+              {
+                width: size,
+                height: size,
+                borderRadius: size / 2,
+                borderColor: ringColor,
+                borderWidth: pin ? 3 : 2,
+              },
+            ]}
+          />
+        ) : (
+          <View
+            style={[
+              styles.avatar,
+              styles.avatarPlaceholder,
+              {
+                width: size,
+                height: size,
+                borderRadius: size / 2,
+                borderColor: ringColor,
+                borderWidth: pin ? 3 : 2,
+              },
+            ]}
+          />
+        )}
         <View style={styles.badge}>
           <GemStateIcon gem={gem} collected={collected} size={size * 0.52} />
         </View>
@@ -101,6 +117,9 @@ const styles = StyleSheet.create({
   },
   avatar: {
     backgroundColor: "#E6E1F2",
+  },
+  avatarPlaceholder: {
+    backgroundColor: "#514D68",
   },
   halo: {
     position: "absolute",

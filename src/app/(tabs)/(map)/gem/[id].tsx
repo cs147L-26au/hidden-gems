@@ -7,12 +7,13 @@ import { useGems } from "@/context/GemsContext";
 import { useUnlockedGems } from "@/context/UnlockedGemsContext";
 import type { Gem } from "@/data/types";
 import { useLocation } from "@/hooks/useLocation";
-import { CURRENT_USER, isOwnGem, isOwnReply } from "@/lib/currentUser";
+import { collectSupabaseGem, errorMessage, isGemCollected, isGemOwner } from "@/lib/gemAccess";
+import { CURRENT_USER, isOwnReply } from "@/lib/currentUser";
 import { deleteGemMedia, saveGemMedia } from "@/lib/gemMedia";
 
 export default function GemDetailRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { getGem, updateGem, deleteGem } = useGems();
+  const { getGem, updateGem, deleteGem, markRemoteGemCollected } = useGems();
   // Keeps a just-deleted gem on screen while it closes, instead of "Gem not found."
   const [deleted, setDeleted] = useState<Gem | null>(null);
   const gem = getGem(id) ?? deleted;
@@ -27,7 +28,7 @@ export default function GemDetailRoute() {
     );
   }
 
-  const isOwner = isOwnGem(gem);
+  const isOwner = isGemOwner(gem);
 
   // Owners never wait on collected state; everyone else needs it to know
   // whether to show the blurred or clear photo.
@@ -39,7 +40,31 @@ export default function GemDetailRoute() {
     );
   }
 
-  const collected = !isOwner && isUnlocked(gem.id);
+  const collected = !isOwner && isGemCollected(gem, isUnlocked);
+
+  const handleCollect = () => {
+    if (gem.source !== "supabase") {
+      unlock(gem.id);
+      return;
+    }
+    if (!coords) {
+      Alert.alert("Couldn't collect gem", "Your current location is unavailable.");
+      return;
+    }
+
+    void collectSupabaseGem(gem.id, coords)
+      .then((confirmed) => {
+        if (!confirmed) {
+          Alert.alert("Couldn't collect gem", "Move within 0.1 miles and try again.");
+          return;
+        }
+        markRemoteGemCollected(gem.id);
+        unlock(gem.id);
+      })
+      .catch((error: unknown) => {
+        Alert.alert("Couldn't collect gem", errorMessage(error));
+      });
+  };
 
   const confirmDelete = () => {
     Alert.alert("Delete this post?", `"${gem.title}" will be removed from the map and your Chest. This can't be undone.`, [
@@ -65,10 +90,11 @@ export default function GemDetailRoute() {
       key={gem.id}
       gem={gem}
       isOwner={isOwner}
+      canManage={gem.source !== "supabase" && isOwner}
       collected={collected}
       locationStatus={status}
       userCoords={coords}
-      onCollect={() => unlock(gem.id)}
+      onCollect={handleCollect}
       // Pops back to the Map underneath (camera and all), even when the gem
       // was opened from the Chest.
       onReturnToMap={() => router.dismissTo("/")}

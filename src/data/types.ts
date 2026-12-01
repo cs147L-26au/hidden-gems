@@ -18,6 +18,11 @@ export interface Gem {
   ownerId: string;
   ownerName: string;
   ownerAvatarUrl: string;
+  source?: "supabase";
+  supabaseAccess?: {
+    isOwner: boolean;
+    isCollected: boolean;
+  };
   /** Shown even while locked, so it must hint at the gem without naming the place. */
   title: string;
   coords: Coordinates;

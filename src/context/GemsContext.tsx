@@ -3,8 +3,12 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from "react";
 
 import { SEED_GEMS } from "@/data/seedGems";
-import type { Gem } from "@/data/types";
+import type { Coordinates, Gem } from "@/data/types";
 import { currentMediaUri } from "@/lib/gemMedia";
+import { errorMessage, mapVisibleGem } from "@/lib/gemAccess";
+import { getOrCreateAnonymousUser } from "@/lib/supabase";
+import { useLocation } from "@/hooks/useLocation";
+import { isWithinCollectRadius } from "@/lib/distance";
 
 const STORAGE_KEY = "hidden-gems:created-gems";
 const SAMPLE_CHANGES_KEY = "hidden-gems:sample-gem-changes";
@@ -18,13 +22,16 @@ interface SavedGems {
 }
 
 interface GemsContextValue {
-  /** Gems the user posted (newest first), then the sample gems. */
+  /** Locally saved gems, currently accessible Supabase gems, then sample gems. */
   gems: Gem[];
   getGem: (id: string) => Gem | undefined;
   addGem: (gem: Gem) => Promise<void>;
   /** Replaces the gem with the same id. */
   updateGem: (gem: Gem) => void;
   deleteGem: (id: string) => void;
+  refreshRemoteGems: (expireNearby?: boolean) => Promise<void>;
+  markRemoteGemCollected: (id: string) => void;
+  remoteReadError: string | null;
 }
 
 const GemsContext = createContext<GemsContextValue | null>(null);
@@ -42,20 +49,92 @@ function withCurrentPhoto(gem: Gem): Gem {
 
 const isSample = (id: string) => SEED_GEMS.some((gem) => gem.id === id);
 
+function sameCoordinates(a: Coordinates | null, b: Coordinates | null): boolean {
+  return a === b || (
+    a !== null &&
+    b !== null &&
+    a.latitude === b.latitude &&
+    a.longitude === b.longitude
+  );
+}
+
 /**
  * Every gem on the map, the Chest, and the gem screen comes from here, so
  * posting, editing or deleting one shows up everywhere right away. Local
- * changes are persisted on the device.
+ * changes are persisted on the device; Supabase rows are ephemeral and
+ * refreshed against the current location.
  */
 export function GemsProvider({ children }: { children: ReactNode }) {
+  const { coords } = useLocation();
   const [saved, setSaved] = useState<SavedGems>({ created: [], sampleChanges: {} });
+  const [remoteGems, setRemoteGems] = useState<Gem[]>([]);
+  const [remoteReadError, setRemoteReadError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const savedRef = useRef(saved);
   const loadedRef = useRef(false);
+  const coordsRef = useRef(coords);
+  const remoteRequestRef = useRef(0);
   const loadWaitersRef = useRef<Array<() => void>>([]);
   const writeQueueRef = useRef<Promise<void>>(Promise.resolve());
   // Only save after a real change, so a failed load never erases what's stored.
   const changedRef = useRef(false);
+  coordsRef.current = coords;
+
+  const refreshRemoteGems = useCallback(async (expireNearby = false) => {
+    const requestId = ++remoteRequestRef.current;
+    const requestCoords = coordsRef.current;
+
+    if (expireNearby) {
+      setRemoteGems((previous) =>
+        previous.filter((gem) => gem.supabaseAccess?.isOwner || gem.supabaseAccess?.isCollected)
+      );
+    }
+    setRemoteReadError(null);
+
+    try {
+      const { supabase, userId } = await getOrCreateAnonymousUser();
+      const { data, error } = await supabase.rpc("get_visible_gems", {
+        p_latitude: requestCoords?.latitude ?? null,
+        p_longitude: requestCoords?.longitude ?? null,
+      });
+      if (error) throw error;
+      if (
+        requestId !== remoteRequestRef.current ||
+        !sameCoordinates(requestCoords, coordsRef.current)
+      ) {
+        return;
+      }
+
+      setRemoteGems((data ?? []).map((row) => mapVisibleGem(row, userId)));
+    } catch (error) {
+      if (
+        requestId === remoteRequestRef.current &&
+        sameCoordinates(requestCoords, coordsRef.current)
+      ) {
+        setRemoteReadError(errorMessage(error));
+      }
+    }
+  }, []);
+
+  const markRemoteGemCollected = useCallback((id: string) => {
+    setRemoteGems((previous) =>
+      previous.map((gem) =>
+        gem.id === id && gem.source === "supabase"
+          ? {
+              ...gem,
+              supabaseAccess: {
+                isOwner: gem.supabaseAccess?.isOwner ?? false,
+                isCollected: true,
+              },
+            }
+          : gem
+      )
+    );
+  }, []);
+
+  useEffect(() => {
+    void refreshRemoteGems(true);
+  }, [coords, refreshRemoteGems]);
 
   const waitForLoad = useCallback(
     () =>
@@ -154,13 +233,44 @@ export function GemsProvider({ children }: { children: ReactNode }) {
     const samples = SEED_GEMS.map((gem) =>
       gem.id in saved.sampleChanges ? saved.sampleChanges[gem.id] : gem
     ).filter((gem): gem is Gem => !!gem);
-    return [...saved.created, ...samples];
-  }, [saved]);
+    const localIds = new Set([...saved.created, ...samples].map((gem) => gem.id));
+    const accessibleRemoteGems = remoteGems.filter((gem) => {
+      const access = gem.supabaseAccess;
+      return (
+        access?.isOwner ||
+        access?.isCollected ||
+        (!!coords && isWithinCollectRadius(coords, gem.coords))
+      );
+    });
+    return [
+      ...saved.created,
+      ...accessibleRemoteGems.filter((gem) => !localIds.has(gem.id)),
+      ...samples,
+    ];
+  }, [saved, remoteGems, coords]);
   const getGem = useCallback((id: string) => gems.find((gem) => gem.id === id), [gems]);
 
   const value = useMemo(
-    () => ({ gems, getGem, addGem, updateGem, deleteGem }),
-    [gems, getGem, addGem, updateGem, deleteGem]
+    () => ({
+      gems,
+      getGem,
+      addGem,
+      updateGem,
+      deleteGem,
+      refreshRemoteGems,
+      markRemoteGemCollected,
+      remoteReadError,
+    }),
+    [
+      gems,
+      getGem,
+      addGem,
+      updateGem,
+      deleteGem,
+      refreshRemoteGems,
+      markRemoteGemCollected,
+      remoteReadError,
+    ]
   );
 
   return <GemsContext.Provider value={value}>{children}</GemsContext.Provider>;

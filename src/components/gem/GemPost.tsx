@@ -97,7 +97,11 @@ export function GemPost({
   return (
     <View style={styles.post}>
       <View style={styles.authorRow}>
-        <Image source={{ uri: gem.ownerAvatarUrl }} style={styles.avatar} />
+        {gem.ownerAvatarUrl ? (
+          <Image source={{ uri: gem.ownerAvatarUrl }} style={styles.avatar} />
+        ) : (
+          <View style={[styles.avatar, styles.avatarPlaceholder]} />
+        )}
         <View style={styles.authorText}>
           <Text style={styles.name}>{gem.ownerName}</Text>
           <Text style={styles.meta}>{timeAgo(gem.createdAt)}</Text>
@@ -165,7 +169,7 @@ export function GemPost({
             <Text style={styles.takeMeThereText}>Take me there</Text>
           </Pressable>
         </View>
-        {revealed && (
+        {revealed && gem.locationLabel.trim().length > 0 && (
           <View style={styles.inlineRow}>
             <PinIcon color="#C9C6DA" size={15} />
             <Text style={styles.location}>{gem.locationLabel}</Text>
@@ -206,6 +210,9 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
+  },
+  avatarPlaceholder: {
+    backgroundColor: "#514D68",
   },
   authorText: {
     flex: 1,
