@@ -27,6 +27,7 @@ import { collectBlockedMessage } from "@/lib/locationStatus";
 interface GemDetailScreenProps {
   gem: Gem;
   isOwner: boolean;
+  canManage?: boolean;
   /** A friend's gem that's already in the Chest. */
   collected: boolean;
   locationStatus: LocationStatus;
@@ -71,6 +72,7 @@ function measure(view: ViewHandle | null): Promise<WindowRect | null> {
 export function GemDetailScreen({
   gem,
   isOwner,
+  canManage = isOwner,
   collected,
   locationStatus,
   userCoords,
@@ -170,7 +172,7 @@ export function GemDetailScreen({
               Return to Map
             </Text>
           </Pressable>
-          {isOwner && <OwnerMenuButton onPress={() => setMenuOpen(true)} />}
+          {canManage && <OwnerMenuButton onPress={() => setMenuOpen(true)} />}
         </View>
 
         <ScrollView
@@ -220,7 +222,7 @@ export function GemDetailScreen({
         </View>
       )}
 
-      {isOwner && menuOpen && (
+      {canManage && menuOpen && (
         <OwnerMenuOverlay
           top={insets.top + 60}
           onClose={() => setMenuOpen(false)}

@@ -16,6 +16,11 @@ type GemRow = {
   created_at: string;
 };
 
+export type VisibleGemRow = Omit<GemRow, "photo_path"> & {
+  is_owner: boolean;
+  is_collected: boolean;
+};
+
 type GemInsert = {
   id?: string;
   title: string;
@@ -39,9 +44,43 @@ interface Database {
         Update: Partial<GemInsert>;
         Relationships: [];
       };
+      gem_collections: {
+        Row: {
+          user_id: string;
+          gem_id: string;
+          collected_at: string;
+        };
+        Insert: {
+          user_id: string;
+          gem_id: string;
+          collected_at?: string;
+        };
+        Update: Partial<{
+          user_id: string;
+          gem_id: string;
+          collected_at: string;
+        }>;
+        Relationships: [];
+      };
     };
     Views: {};
-    Functions: {};
+    Functions: {
+      get_visible_gems: {
+        Args: {
+          p_latitude: number | null;
+          p_longitude: number | null;
+        };
+        Returns: VisibleGemRow[];
+      };
+      collect_gem: {
+        Args: {
+          p_gem_id: string;
+          p_latitude: number;
+          p_longitude: number;
+        };
+        Returns: boolean;
+      };
+    };
     Enums: {};
     CompositeTypes: {};
   };

@@ -1,6 +1,6 @@
 import type BottomSheet from "@gorhom/bottom-sheet";
-import { router } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import MapView, { Marker } from "react-native-maps";
@@ -22,7 +22,7 @@ import { useMapControls } from "@/context/MapControlsContext";
 import { useUnlockedGems } from "@/context/UnlockedGemsContext";
 import type { Gem } from "@/data/types";
 import { useLocation } from "@/hooks/useLocation";
-import { isOwnGem } from "@/lib/currentUser";
+import { isGemCollected } from "@/lib/gemAccess";
 import { LIGHT_MAP_STYLE } from "@/lib/lightMapStyle";
 import { FALLBACK_REGION } from "@/lib/locationConfig";
 import { mapLocationMessage } from "@/lib/locationStatus";
@@ -37,7 +37,7 @@ export default function MapScreen() {
   const insets = useSafeAreaInsets();
   const statusMessage = mapLocationMessage(status);
   const { isUnlocked } = useUnlockedGems();
-  const { gems, getGem } = useGems();
+  const { gems, getGem, refreshRemoteGems, remoteReadError } = useGems();
   const { isHiddenByFilter, focusRequest } = useMapControls();
   const mapRef = useRef<MapView>(null);
   const sheetRef = useRef<BottomSheet>(null);
@@ -63,10 +63,21 @@ export default function MapScreen() {
   // Last gem opened or focused; its marker gets the subtle pulse.
   const [selectedGemId, setSelectedGemId] = useState<string | null>(null);
 
-  const isCollected = (gem: Gem) => !isOwnGem(gem) && isUnlocked(gem.id);
-  const visible = (gem: Gem) => !isHiddenByFilter(gem, isUnlocked) || gem.id === focusedGemId;
+  const isCollected = (gem: Gem) => isGemCollected(gem, isUnlocked);
+  const isCollectedById = (id: string) => {
+    const gem = getGem(id);
+    return gem ? isCollected(gem) : isUnlocked(id);
+  };
+  const visible = (gem: Gem) =>
+    !isHiddenByFilter(gem, isCollectedById) || gem.id === focusedGemId;
   const sliderGems = gems.filter(visible);
   const markerGems = sliderGems;
+
+  useFocusEffect(
+    useCallback(() => {
+      void refreshRemoteGems();
+    }, [refreshRemoteGems])
+  );
 
   useEffect(() => {
     if (coords && !hasCenteredRef.current) {
@@ -183,6 +194,13 @@ export default function MapScreen() {
                 </Text>
               </Pressable>
             )}
+          </View>
+        )}
+        {remoteReadError && (
+          <View style={styles.statusBanner} accessibilityRole="alert">
+            <Text style={styles.statusText} maxFontSizeMultiplier={MAP_CHROME_MAX_SCALE}>
+              Couldn’t refresh Supabase gems: {remoteReadError}
+            </Text>
           </View>
         )}
       </View>
