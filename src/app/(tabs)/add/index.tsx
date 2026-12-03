@@ -266,6 +266,8 @@ function LocationStep() {
       </View>
 
       <AddFlowActionBar
+        // Editing covers the tab bar, which otherwise clears the home indicator.
+        bottomInset={editing ? insets.bottom : 0}
         hint={blocker}
         label="Continue"
         disabled={!!blocker}

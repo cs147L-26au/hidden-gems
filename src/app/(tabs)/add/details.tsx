@@ -167,7 +167,10 @@ export default function AddDetailsStep() {
         </Field>
       </ScrollView>
 
-      <AddFlowActionBar hint={blocker} label="Review" disabled={!!blocker || picking} onPress={handleContinue} />
+      <AddFlowActionBar
+        // Editing covers the tab bar, which otherwise clears the home indicator.
+        bottomInset={editing ? insets.bottom : 0}
+        hint={blocker} label="Review" disabled={!!blocker || picking} onPress={handleContinue} />
     </KeyboardAvoidingView>
   );
 }

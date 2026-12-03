@@ -16,10 +16,13 @@ export default function RootLayout() {
           <UnlockedGemsProvider>
             <MapControlsProvider>
               <CollectFxProvider>
-                {/* The gem screen lives inside (tabs) so the docked nav — and the
-                    Chest drop target — stays visible while viewing a gem. */}
+                {/* A gem's post covers the tabs, so the footer is hidden until you
+                    leave it, and going back returns you to wherever you opened it. */}
                 <Stack screenOptions={{ headerShown: false }}>
                   <Stack.Screen name="(tabs)" />
+                  <Stack.Screen name="gem/[id]" />
+                  {/* No swipe back, which would skip the "Discard changes?" check. */}
+                  <Stack.Screen name="edit/[id]" options={{ gestureEnabled: false }} />
                 </Stack>
                 <LocationIntro />
               </CollectFxProvider>

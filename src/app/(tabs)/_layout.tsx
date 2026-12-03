@@ -1,9 +1,8 @@
-import { Tabs, usePathname } from "expo-router";
-import { Animated, Text, View } from "react-native";
+import { Tabs } from "expo-router";
+import { Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AddIcon, BellIcon, ChestIcon, MapIcon, ProfileIcon } from "@/components/icons/NavIcons";
-import { useCollectFx } from "@/context/CollectFxContext";
 import { colors, TAB_BAR_CONTENT_HEIGHT } from "@/theme/colors";
 
 /** The Add tab's own accent, so it pops without changing the bar's rhythm. */
@@ -27,42 +26,8 @@ function TabIcon({ icon, focused }: { icon: React.ReactNode; focused: boolean })
   );
 }
 
-/**
- * The Chest tab doubles as the collect drop target: it lights up while a
- * gem is dragged, fills in when the gem is over it, and jitters on arrival.
- */
-function ChestTabIcon({ color, focused }: { color: string; focused: boolean }) {
-  const { chestRef, dragPhase, jitter, chestHighlight } = useCollectFx();
-  const rotate = jitter.interpolate({ inputRange: [-1, 1], outputRange: ["-16deg", "16deg"] });
-  const hover = dragPhase === "hover";
-  const lit = dragPhase !== "idle" || chestHighlight;
-
-  return (
-    <Animated.View style={{ transform: [{ rotate }, { scale: hover ? 1.18 : 1 }] }}>
-      <View
-        ref={chestRef}
-        collapsable={false}
-        style={{
-          width: 48,
-          height: 30,
-          borderRadius: 15,
-          alignItems: "center",
-          justifyContent: "center",
-          borderWidth: lit ? 2 : 0,
-          borderColor: "#E4C6FF",
-          backgroundColor: hover || chestHighlight ? colors.purple : lit || focused ? colors.purpleSoft : "transparent",
-        }}
-      >
-        <ChestIcon color={lit ? "#ffffff" : color} />
-      </View>
-    </Animated.View>
-  );
-}
-
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
-  const pathname = usePathname();
-  const onGemScreen = pathname.startsWith("/gem/") || pathname.startsWith("/edit/");
 
   return (
     <Tabs
@@ -108,7 +73,7 @@ export default function TabsLayout() {
         options={{
           title: "Chest",
           tabBarIcon: ({ color, focused }) => (
-            <ChestTabIcon color={color as string} focused={focused} />
+            <TabIcon focused={focused} icon={<ChestIcon color={color as string} />} />
           ),
         }}
       />
@@ -117,8 +82,6 @@ export default function TabsLayout() {
         options={{
           title: "Add",
           tabBarAccessibilityLabel: "Add a gem",
-          // Not offered while viewing or editing a gem.
-          tabBarItemStyle: onGemScreen ? { display: "none" } : undefined,
           // Same footprint as the other tabs (BeReal-style), with its own pop of color.
           tabBarIcon: () => (
             <View

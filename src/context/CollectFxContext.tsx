@@ -21,7 +21,7 @@ export interface WindowRect {
 export type DragPhase = "idle" | "target" | "hover";
 
 interface CollectFxValue {
-  /** Attach to the Chest tab icon so drops and flights know where it is. */
+  /** Attach to the post's Chest target so drops and flights know where it is. */
   chestRef: RefObject<ViewHandle | null>;
   dragPhase: DragPhase;
   /** -1…1 wobble the Chest icon maps to a rotation. */
@@ -57,8 +57,8 @@ const centerOf = (r: WindowRect) => ({ x: r.x + r.width / 2, y: r.y + r.height /
 /**
  * Owns the collect feedback that has to cross screens: the floating
  * crystal ("ghost") that follows a drag or flies to the Chest, and the
- * Chest tab's highlight/jitter. Rendered at the root so it sits above
- * the gem screen and the tab bar alike.
+ * Chest target's highlight/jitter. Rendered at the root so the crystal
+ * sits above whatever screen is showing.
  */
 export function CollectFxProvider({ children }: { children: ReactNode }) {
   const reduceMotion = useReduceMotion();

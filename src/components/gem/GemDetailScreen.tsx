@@ -13,6 +13,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 
+import { PrimaryButton } from "@/components/add/AddFlowChrome";
+import { ChestTarget } from "@/components/gem/ChestTarget";
 import { CollectBar, READY_TO_COLLECT, TOO_FAR_TO_COLLECT } from "@/components/gem/CollectBar";
 import { GemPost } from "@/components/gem/GemPost";
 import { ReplyComposer } from "@/components/gem/ReplyList";
@@ -33,7 +35,8 @@ interface GemDetailScreenProps {
   locationStatus: LocationStatus;
   userCoords: Coordinates | null;
   onCollect: () => void;
-  onReturnToMap: () => void;
+  /** Back to the screen this post was opened from. */
+  onExit: () => void;
   /** Owner only. */
   onEdit: () => void;
   onDelete: () => void;
@@ -65,7 +68,7 @@ function measure(view: ViewHandle | null): Promise<WindowRect | null> {
  * - Uncollected (friend's): title, address, coordinates, tags and distance;
  *   the photo is blurred, and the place name and description are hidden.
  *   One Collect button, plus
- *   a crystal you can drag onto the Chest tab — both run the same check.
+ *   a crystal you can drag onto the Chest target — both run the same check.
  * - Collected: clear photo and location, a quiet "Collected" note.
  * - The user's own: opens clear, with the author-only ••• menu.
  */
@@ -77,7 +80,7 @@ export function GemDetailScreen({
   locationStatus,
   userCoords,
   onCollect,
-  onReturnToMap,
+  onExit,
   onEdit,
   onDelete,
   onReply,
@@ -92,6 +95,9 @@ export function GemDetailScreen({
   const [menuOpen, setMenuOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const [replying, setReplying] = useState(false);
+  // Decided when the post opens, so the Chest stays to receive the gem.
+  const [showChest] = useState(() => !revealed);
   const handleRef = useRef<ViewHandle>(null);
 
   useEffect(() => {
@@ -163,16 +169,17 @@ export function GemDetailScreen({
         <View style={styles.topBar}>
           <Pressable
             style={({ pressed }) => [styles.returnButton, pressed && styles.returnButtonPressed]}
-            onPress={onReturnToMap}
+            onPress={onExit}
             hitSlop={6}
             accessibilityRole="button"
           >
             <BackChevron />
             <Text style={styles.returnText} maxFontSizeMultiplier={CHROME_MAX_SCALE}>
-              Return to Map
+              Back
             </Text>
           </Pressable>
           {canManage && <OwnerMenuButton onPress={() => setMenuOpen(true)} />}
+          {showChest && <ChestTarget />}
         </View>
 
         <ScrollView
@@ -200,14 +207,24 @@ export function GemDetailScreen({
               { paddingBottom: keyboardVisible ? 10 : Math.max(insets.bottom, 12) },
             ]}
           >
-            <ReplyComposer onReply={onReply} />
+            {replying ? (
+              <ReplyComposer
+                onReply={async (reply) => {
+                  await onReply(reply);
+                  setReplying(false);
+                }}
+                onCancel={() => setReplying(false)}
+              />
+            ) : (
+              <PrimaryButton label="Reply" onPress={() => setReplying(true)} />
+            )}
           </View>
         )}
       </View>
 
       {showActionBar && (
         <View
-          style={styles.actionBar}
+          style={[styles.actionBar, { paddingBottom: insets.bottom }]}
           onLayout={(event) => setActionBarHeight(event.nativeEvent.layout.height)}
         >
           <CollectBar
@@ -285,5 +302,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
+    // Matches the collect bar, to fill in under it down to the screen's edge.
+    backgroundColor: "#1C1A3A",
   },
 });
