@@ -1,6 +1,6 @@
 import type { Coordinates } from "@/data/types";
 
-const METERS_PER_MILE = 1609.344;
+export const METERS_PER_MILE = 1609.344;
 
 /** How close a user must be to a gem's coordinates to collect it. */
 export const COLLECT_RADIUS_MILES = 0.1;

@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 
+import { timeAgo } from "@/components/gem/GemCard";
 import type { Reply } from "@/data/types";
 import { isOwnReply } from "@/lib/currentUser";
 import { pickPhoto } from "@/lib/pickPhoto";
@@ -97,17 +98,6 @@ export function ReplyList({
   );
 }
 
-function formatReplyTimestamp(createdAt: string): string {
-  const date = new Date(createdAt);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
 function ReplyItem({
   reply,
   onEdit,
@@ -147,7 +137,7 @@ function ReplyItem({
       <View style={styles.bubble}>
         <View style={styles.replyHeader}>
           <Text style={styles.author}>{reply.authorName}</Text>
-          <Text style={styles.timestamp}>{formatReplyTimestamp(reply.createdAt)}</Text>
+          <Text style={styles.timestamp}>{timeAgo(reply.createdAt)}</Text>
         </View>
         {editing ? (
           <TextInput
@@ -222,8 +212,10 @@ function ReplyItem({
 
 export function ReplyComposer({
   onReply,
+  onCancel,
 }: {
   onReply: (reply: ReplyDraft) => Promise<void>;
+  onCancel: () => void;
 }) {
   const [text, setText] = useState("");
   const [photoUri, setPhotoUri] = useState<string>();
@@ -263,6 +255,7 @@ export function ReplyComposer({
         style={styles.input}
         value={text}
         onChangeText={setText}
+        autoFocus
         placeholder="Leave a reply..."
         placeholderTextColor="#A9A5C9"
         multiline
@@ -302,6 +295,15 @@ export function ReplyComposer({
           accessibilityHint="Opens your photo library"
         >
           <PhotoAddIcon />
+        </Pressable>
+        <Pressable
+          style={({ pressed }) => [styles.cancelButton, pressed && styles.buttonPressed]}
+          onPress={onCancel}
+          disabled={sendInProgress}
+          accessibilityRole="button"
+          accessibilityLabel="Cancel reply"
+        >
+          <Text style={styles.cancelText}>Cancel</Text>
         </Pressable>
         <SendReplyButton
           disabled={!hasContent || pickingPhoto}
@@ -491,9 +493,19 @@ const styles = StyleSheet.create({
     borderRadius: 28,
     backgroundColor: "#3A374C",
   },
+  cancelButton: {
+    minHeight: 52,
+    justifyContent: "center",
+    paddingHorizontal: 8,
+  },
+  cancelText: {
+    color: "#C9C6DA",
+    fontSize: 15,
+    fontWeight: "700",
+  },
   sendButton: {
     flex: 1,
-    minWidth: 130,
+    minWidth: 90,
     minHeight: 52,
     alignItems: "center",
     justifyContent: "center",

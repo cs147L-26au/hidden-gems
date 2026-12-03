@@ -1,23 +1,27 @@
 import BottomSheet, { BottomSheetFlatList } from "@gorhom/bottom-sheet";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { RefObject } from "react";
 import type { SharedValue } from "react-native-reanimated";
 import { StyleSheet, Switch, Text, View } from "react-native";
+import { TouchableOpacity } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { GemCard } from "@/components/gem/GemCard";
-import { useMapControls } from "@/context/MapControlsContext";
+import { FilterPanel } from "@/components/map/FilterPanel";
+import { NO_FILTERS, useMapControls } from "@/context/MapControlsContext";
 import type { Coordinates, Gem } from "@/data/types";
 import { distanceMeters } from "@/lib/distance";
 import { colors, TAB_BAR_CONTENT_HEIGHT } from "@/theme/colors";
 
-/** Header (title + filter switch) plus the first card, clear of the raised Add button. */
-export const COLLAPSED_SHEET_HEIGHT = 216;
+/** Header (title, filter button and switch) plus the first card, clear of the raised Add button. */
+export const COLLAPSED_SHEET_HEIGHT = 228;
 const HEADER_MAX_SCALE = 1.3;
 
 interface GemFeedSheetProps {
   sheetRef?: RefObject<BottomSheet | null>;
   gems: Gem[];
+  /** Before filtering, so every tag in use can be offered. */
+  allGems: Gem[];
   userCoords: Coordinates | null;
   /** Gem picked via "Show on Map": listed first and highlighted as the preview. */
   previewGemId?: string | null;
@@ -55,13 +59,14 @@ function FilterSwitch({
 }
 
 /**
- * Draggable slider listing the same gems shown on the map, nearest first
- * once a location fix exists. Its header holds the two map filters, so
- * the map itself stays clear.
+ * Draggable slider listing the same gems shown on the map, nearest or
+ * newest first. Its header holds the map filters, so the map itself stays
+ * clear.
  */
 export function GemFeedSheet({
   sheetRef,
   gems,
+  allGems,
   userCoords,
   previewGemId,
   onSelectGem,
@@ -69,7 +74,9 @@ export function GemFeedSheet({
   animatedIndex,
 }: GemFeedSheetProps) {
   const insets = useSafeAreaInsets();
-  const { showCollected, setShowCollected } = useMapControls();
+  const { showCollected, setShowCollected, filters, setFilters, sortOrder } = useMapControls();
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterCount = filters.tags.length + (filters.radiusMiles === null ? 0 : 1);
   const snapPoints = useMemo(() => [COLLAPSED_SHEET_HEIGHT, "50%", "90%"], []);
 
   const rows = useMemo(() => {
@@ -77,15 +84,20 @@ export function GemFeedSheet({
       gem,
       distance: userCoords ? distanceMeters(userCoords, gem.coords) : null,
     }));
-    if (userCoords) withDistance.sort((a, b) => (a.distance ?? 0) - (b.distance ?? 0));
+    if (sortOrder === "recent") {
+      withDistance.sort((a, b) => Date.parse(b.gem.createdAt) - Date.parse(a.gem.createdAt));
+    } else if (userCoords) {
+      withDistance.sort((a, b) => (a.distance ?? 0) - (b.distance ?? 0));
+    }
     if (previewGemId) {
       const i = withDistance.findIndex((row) => row.gem.id === previewGemId);
       if (i > 0) withDistance.unshift(...withDistance.splice(i, 1));
     }
     return withDistance;
-  }, [gems, userCoords, previewGemId]);
+  }, [gems, userCoords, previewGemId, sortOrder]);
 
   return (
+    <>
     <BottomSheet
       ref={sheetRef}
       index={0}
@@ -103,9 +115,20 @@ export function GemFeedSheet({
           <Text style={styles.title} maxFontSizeMultiplier={HEADER_MAX_SCALE}>
             Nearby gems
           </Text>
-          <Text style={styles.count} maxFontSizeMultiplier={HEADER_MAX_SCALE}>
-            {gems.length} on the map
-          </Text>
+          {/* Gesture-handler touchable, as in GemCard: the sheet cancels an RN Pressable. */}
+          <TouchableOpacity
+            style={[styles.filterButton, filterCount > 0 && styles.filterButtonActive]}
+            onPress={() => setFiltersOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel={filterCount > 0 ? `Filter and sort, ${filterCount} filters on` : "Filter and sort"}
+          >
+            <Text
+              style={[styles.filterButtonText, filterCount > 0 && styles.filterButtonTextActive]}
+              maxFontSizeMultiplier={HEADER_MAX_SCALE}
+            >
+              {filterCount > 0 ? `Filter & sort · ${filterCount}` : "Filter & sort"}
+            </Text>
+          </TouchableOpacity>
         </View>
         <View style={styles.filters}>
           <FilterSwitch label="Show collected gems" value={showCollected} onValueChange={setShowCollected} />
@@ -127,12 +150,32 @@ export function GemFeedSheet({
           />
         )}
         ListEmptyComponent={
-          <Text style={styles.empty}>
-            Nothing left to find here. Turn on “Show collected gems” to see gems in your Chest.
-          </Text>
+          filterCount > 0 ? (
+            <View style={styles.emptyFiltered}>
+              <Text style={styles.empty}>No gems match your filters.</Text>
+              <TouchableOpacity
+                style={styles.filterButton}
+                onPress={() => setFilters(NO_FILTERS)}
+                accessibilityRole="button"
+              >
+                <Text style={styles.filterButtonText}>Clear filters</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <Text style={styles.empty}>
+              Nothing left to find here. Turn on “Show collected gems” to see gems in your Chest.
+            </Text>
+          )
         }
       />
     </BottomSheet>
+    <FilterPanel
+      visible={filtersOpen}
+      onClose={() => setFiltersOpen(false)}
+      gems={allGems}
+      hasLocation={!!userCoords}
+    />
+    </>
   );
 }
 
@@ -155,7 +198,7 @@ const styles = StyleSheet.create({
   titleRow: {
     flexDirection: "row",
     flexWrap: "wrap",
-    alignItems: "baseline",
+    alignItems: "center",
     justifyContent: "space-between",
     columnGap: 12,
     paddingHorizontal: 4,
@@ -165,9 +208,27 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     color: colors.ink,
   },
-  count: {
-    fontSize: 13,
-    color: colors.inkMuted,
+  filterButton: {
+    alignSelf: "flex-start",
+    minHeight: 36,
+    justifyContent: "center",
+    paddingHorizontal: 14,
+    borderRadius: 18,
+    backgroundColor: colors.tagBg,
+  },
+  filterButtonActive: {
+    backgroundColor: colors.purple,
+  },
+  filterButtonText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: colors.tagText,
+  },
+  filterButtonTextActive: {
+    color: "#ffffff",
+  },
+  emptyFiltered: {
+    gap: 12,
   },
   filters: {
     flexDirection: "row",

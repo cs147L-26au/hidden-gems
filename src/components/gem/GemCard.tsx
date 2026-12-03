@@ -14,13 +14,19 @@ import { isGemCollected, isGemOwner } from "@/lib/gemAccess";
 import { formatDistance } from "@/lib/distance";
 import { colors } from "@/theme/colors";
 
+/** How long ago something was posted, Instagram style: "now", "5 min ago", "2 days ago". */
 export function timeAgo(iso: string): string {
-  const diffMs = Date.now() - new Date(iso).getTime();
-  const days = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-  if (days <= 0) return "Today";
-  if (days === 1) return "1 day ago";
-  if (days < 14) return `${days} days ago`;
-  return `${Math.floor(days / 7)} weeks ago`;
+  const posted = new Date(iso).getTime();
+  if (Number.isNaN(posted)) return "";
+  const minutes = Math.floor((Date.now() - posted) / (1000 * 60));
+  if (minutes < 1) return "now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const ago = (count: number, unit: string) => `${count} ${unit}${count === 1 ? "" : "s"} ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return ago(hours, "hr");
+  const days = Math.floor(hours / 24);
+  if (days < 7) return ago(days, "day");
+  return ago(Math.floor(days / 7), "week");
 }
 
 /** Feed rows scale with the user's text size, up to a point that keeps a row readable at a glance. */

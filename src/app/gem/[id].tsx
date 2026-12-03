@@ -29,6 +29,8 @@ export default function GemDetailRoute() {
   }
 
   const isOwner = isGemOwner(gem);
+  // Back to the map, Chest, Notifications or Profile, whichever opened this.
+  const exit = () => (router.canGoBack() ? router.back() : router.replace("/"));
 
   // Owners never wait on collected state; everyone else needs it to know
   // whether to show the blurred or clear photo.
@@ -79,7 +81,7 @@ export default function GemDetailRoute() {
           gem.replies.forEach((reply) => {
             deleteGemMedia(reply.photoUrl);
           });
-          router.dismissTo("/");
+          exit();
         },
       },
     ]);
@@ -95,9 +97,7 @@ export default function GemDetailRoute() {
       locationStatus={status}
       userCoords={coords}
       onCollect={handleCollect}
-      // Pops back to the Map underneath (camera and all), even when the gem
-      // was opened from the Chest.
-      onReturnToMap={() => router.dismissTo("/")}
+      onExit={exit}
       onEdit={() => router.push({ pathname: "/edit/[id]", params: { id: gem.id } })}
       onDelete={confirmDelete}
       onReply={async ({ text, photoUri }) => {

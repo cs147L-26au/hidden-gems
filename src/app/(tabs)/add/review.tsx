@@ -173,6 +173,8 @@ export default function AddReviewStep() {
       </ScrollView>
 
       <AddFlowActionBar
+        // Editing covers the tab bar, which otherwise clears the home indicator.
+        bottomInset={editing ? insets.bottom : 0}
         hint={
           failureMessage ??
           (draft.photoUri && !editing && !pendingLocalGem ? PHOTO_UPLOAD_MESSAGE : blocker)
