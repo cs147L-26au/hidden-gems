@@ -3,7 +3,7 @@ import { Directory, File, Paths } from "expo-file-system";
 const MEDIA_FOLDER = "gem-media";
 
 /**
- * Copies a picked photo out of temporary storage, which the OS can clear at
+ * Copies a picked photo or recorded voice memo out of temporary storage, which the OS can clear at
  * any time, so a posted gem keeps it.
  */
 export async function saveGemMedia(uri: string, name: string): Promise<string> {
@@ -15,7 +15,7 @@ export async function saveGemMedia(uri: string, name: string): Promise<string> {
   return destination.uri;
 }
 
-/** Deletes our saved copy of a photo. Never touches the original or an online photo. */
+/** Deletes our saved copy of a photo or memo. Never touches the original or an online photo. */
 export function deleteGemMedia(uri: string | undefined): void {
   if (!uri?.includes(`/${MEDIA_FOLDER}/`)) return;
   try {

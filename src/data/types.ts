@@ -25,6 +25,11 @@ export interface Song {
   storeUrl: string;
 }
 
+export interface VoiceMemo {
+  uri: string;
+  durationSec: number;
+}
+
 export interface Gem {
   id: string;
   ownerId: string;
@@ -48,6 +53,8 @@ export interface Gem {
   description: string;
   /** Optional; hidden until the gem is collected. */
   song?: Song;
+  /** Optional; hidden until the gem is collected. Saved on this device only. */
+  voiceMemo?: VoiceMemo;
   /** at most 3 tags */
   tags: string[];
   createdAt: string;

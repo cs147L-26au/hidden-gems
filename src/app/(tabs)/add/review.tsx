@@ -9,13 +9,13 @@ import { FriendPreview, PreviewToggle } from "@/components/add/FriendPreview";
 import type { PreviewMode } from "@/components/add/FriendPreview";
 import { detailsStepBlocker, locationStepBlocker, stepHref, useAddGemDraft } from "@/context/AddGemDraftContext";
 import { useGems } from "@/context/GemsContext";
-import type { Coordinates, Gem } from "@/data/types";
+import type { Coordinates, Gem, VoiceMemo } from "@/data/types";
 import { gemFromDraft } from "@/lib/draftGem";
 import { deleteGemMedia, saveGemMedia } from "@/lib/gemMedia";
 import { getOrCreateAnonymousUser, IS_SUPABASE_CONFIGURED } from "@/lib/supabase";
 
 const LOCAL_ONLY_MEDIA_MESSAGE =
-  "Your picture and song stay on this phone for now. Friends only get the text.";
+  "Your photo, song and voice memo stay on this phone for now. Friends only get the text.";
 const NOT_CONNECTED_MESSAGE = "The database isn't set up, so this gem is saved on this phone only.";
 const LOCAL_SAVE_RETRY_MESSAGE = "Gem saved to Supabase. Retry saving it on this device.";
 
@@ -49,7 +49,7 @@ export default function AddReviewStep() {
 
   const blocker = locationStepBlocker(draft) ?? detailsStepBlocker(draft);
   // Says where a new post will end up, when that isn't "everywhere".
-  const hasMedia = !!(draft.photoUri || draft.song);
+  const hasMedia = !!(draft.photoUri || draft.song || draft.voiceMemo);
   const storageNote = editing
     ? null
     : !IS_SUPABASE_CONFIGURED
@@ -62,6 +62,20 @@ export default function AddReviewStep() {
     setMode(next);
     // Start each view from the top, like opening the gem.
     scrollRef.current?.scrollTo({ y: 0, animated: false });
+  };
+
+  /** Copies the draft's files somewhere permanent. A failure leaves none behind. */
+  const saveMedia = async (name: string) => {
+    const photoUrl = draft.photoUri ? await saveGemMedia(draft.photoUri, name) : undefined;
+    try {
+      const voiceMemo: VoiceMemo | undefined = draft.voiceMemo
+        ? { ...draft.voiceMemo, uri: await saveGemMedia(draft.voiceMemo.uri, `${name}-memo`) }
+        : undefined;
+      return { photoUrl, voiceMemo };
+    } catch (error) {
+      deleteGemMedia(photoUrl);
+      throw error;
+    }
   };
 
   /** Adds the gem's text to the shared database and returns its new id. */
@@ -97,8 +111,17 @@ export default function AddReviewStep() {
       // A new file name each time, so the old picture can't show from the image cache.
       photoUrl = draft.photoUri ? await saveGemMedia(draft.photoUri, `${gem.id}-${Date.now()}`) : undefined;
     }
-    updateGem(gemFromDraft(draft, coords, { ...gem, photoUrl }));
+    const oldMemo = gem.voiceMemo?.uri;
+    const memoChanged = draft.voiceMemo?.uri !== oldMemo;
+    let voiceMemo = gem.voiceMemo;
+    if (memoChanged) {
+      voiceMemo = draft.voiceMemo
+        ? { ...draft.voiceMemo, uri: await saveGemMedia(draft.voiceMemo.uri, `${gem.id}-memo-${Date.now()}`) }
+        : undefined;
+    }
+    updateGem(gemFromDraft(draft, coords, { ...gem, photoUrl, voiceMemo }));
     if (photoChanged) deleteGemMedia(oldPhoto);
+    if (memoChanged) deleteGemMedia(oldMemo);
     router.dismissTo({ pathname: "/gem/[id]", params: { id: gem.id } });
   };
 
@@ -115,21 +138,22 @@ export default function AddReviewStep() {
 
       let gemToSave = pendingLocalGem;
       if (!gemToSave) {
-        // Save the picture first: once the database has the gem, retrying must not add it twice.
+        // Save the files first: once the database has the gem, retrying must not add it twice.
         const localId = `gem-${Date.now()}`;
-        const photoUrl = draft.photoUri ? await saveGemMedia(draft.photoUri, localId) : undefined;
+        const media = await saveMedia(localId);
         let id = localId;
         if (IS_SUPABASE_CONFIGURED) {
           try {
             id = await insertRemoteGem(draft.coords);
           } catch (error) {
-            deleteGemMedia(photoUrl);
+            deleteGemMedia(media.photoUrl);
+            deleteGemMedia(media.voiceMemo?.uri);
             throw error;
           }
         }
 
         gemToSave = gemFromDraft(draft, draft.coords, {
-          photoUrl,
+          ...media,
           id,
           createdAt: new Date().toISOString(),
           replies: [],
@@ -172,6 +196,7 @@ export default function AddReviewStep() {
             gem={gemFromDraft(draft, draft.coords, {
               id: "preview",
               photoUrl: draft.photoUri ?? undefined,
+              voiceMemo: draft.voiceMemo ?? undefined,
               createdAt: editing?.createdAt ?? previewedAt,
               replies: editing?.replies ?? [],
             })}
