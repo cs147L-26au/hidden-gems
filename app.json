@@ -46,6 +46,13 @@
           "cameraPermission": false,
           "microphonePermission": false
         }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Hidden Gems uses your microphone to record voice memos for the gems you post.",
+          "enableBackgroundPlayback": false
+        }
       ]
     ],
     "experiments": {

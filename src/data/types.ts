@@ -13,6 +13,18 @@ export interface Reply {
   photoUrl?: string;
 }
 
+/** A track picked from the iTunes catalog. */
+export interface Song {
+  id: string;
+  title: string;
+  artist: string;
+  artworkUrl?: string;
+  /** About 30 seconds of audio; a few tracks don't have one. */
+  previewUrl?: string;
+  /** The track's Apple Music page. */
+  storeUrl: string;
+}
+
 export interface Gem {
   id: string;
   ownerId: string;
@@ -34,6 +46,8 @@ export interface Gem {
   photoUrl?: string;
   /** Hidden until the gem is collected. */
   description: string;
+  /** Optional; hidden until the gem is collected. */
+  song?: Song;
   /** at most 3 tags */
   tags: string[];
   createdAt: string;

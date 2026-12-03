@@ -11,6 +11,7 @@ import Svg, { Circle, Path } from "react-native-svg";
 
 import { timeAgo } from "@/components/gem/GemCard";
 import { ReplyList } from "@/components/gem/ReplyList";
+import { SongCard } from "@/components/gem/SongCard";
 import { TagChips } from "@/components/gem/TagChips";
 import { PinIcon } from "@/components/icons/NavIcons";
 import type { Gem } from "@/data/types";
@@ -178,6 +179,8 @@ export function GemPost({
       </View>
 
       <TagChips tags={gem.tags} />
+
+      {revealed && gem.song && <SongCard song={gem.song} disabled={preview} />}
 
       {revealed && (
         <ReplyList

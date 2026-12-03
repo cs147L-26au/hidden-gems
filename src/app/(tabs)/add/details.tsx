@@ -19,6 +19,9 @@ import {
   Field,
   SecondaryButton,
 } from "@/components/add/AddFlowChrome";
+import { SongPicker } from "@/components/add/SongPicker";
+import { MusicIcon } from "@/components/gem/AudioIcons";
+import { SongCard } from "@/components/gem/SongCard";
 import { TagToggle } from "@/components/gem/TagToggle";
 import {
   DESCRIPTION_MAX,
@@ -29,6 +32,9 @@ import {
   TITLE_MAX,
   useAddGemDraft,
 } from "@/context/AddGemDraftContext";
+import { pauseActiveAudio } from "@/lib/activeAudio";
+import { comingSoon } from "@/lib/comingSoon";
+import { SONGS_ENABLED } from "@/lib/nativeFeatures";
 import { PHOTO_SOURCE_HINT, pickPhoto } from "@/lib/pickPhoto";
 import { COMMON_TAGS } from "@/lib/tags";
 
@@ -42,6 +48,7 @@ export default function AddDetailsStep() {
   const { draft, editing, update } = useAddGemDraft();
   const [tagText, setTagText] = useState("");
   const [picking, setPicking] = useState(false);
+  const [songPickerOpen, setSongPickerOpen] = useState(false);
 
   const addTag = () => {
     const tag = cleanTag(tagText);
@@ -134,6 +141,31 @@ export default function AddDetailsStep() {
               disabled={picking}
             />
           )}
+        </Field>
+
+        <Field label="Song (optional)" helper="Hidden until a friend collects your gem.">
+          {draft.song && <SongCard song={draft.song} />}
+          <SecondaryButton
+            label={draft.song ? "Change song" : "Add a song"}
+            icon={<MusicIcon />}
+            onPress={() => {
+              if (!SONGS_ENABLED) {
+                comingSoon("Adding a song");
+                return;
+              }
+              pauseActiveAudio();
+              setSongPickerOpen(true);
+            }}
+          />
+          {draft.song && <SecondaryButton label="Remove song" onPress={() => update({ song: null })} />}
+          <SongPicker
+            visible={songPickerOpen}
+            onClose={() => setSongPickerOpen(false)}
+            onSelect={(song) => {
+              update({ song });
+              setSongPickerOpen(false);
+            }}
+          />
         </Field>
 
         <Field label="Tags (optional)" helper={`Everyone can see these. Up to ${MAX_TAGS}. Use them to hint at the spot.`}>

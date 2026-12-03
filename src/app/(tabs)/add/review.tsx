@@ -12,9 +12,11 @@ import { useGems } from "@/context/GemsContext";
 import type { Coordinates, Gem } from "@/data/types";
 import { gemFromDraft } from "@/lib/draftGem";
 import { deleteGemMedia, saveGemMedia } from "@/lib/gemMedia";
-import { getOrCreateAnonymousUser } from "@/lib/supabase";
+import { getOrCreateAnonymousUser, IS_SUPABASE_CONFIGURED } from "@/lib/supabase";
 
-const PHOTO_UPLOAD_MESSAGE = "Photo uploads aren't connected yet. Remove the photo to publish; your draft is kept.";
+const LOCAL_ONLY_MEDIA_MESSAGE =
+  "Your picture and song stay on this phone for now. Friends only get the text.";
+const NOT_CONNECTED_MESSAGE = "The database isn't set up, so this gem is saved on this phone only.";
 const LOCAL_SAVE_RETRY_MESSAGE = "Gem saved to Supabase. Retry saving it on this device.";
 
 function describePublishError(error: unknown): string {
@@ -46,11 +48,44 @@ export default function AddReviewStep() {
   const publishingRef = useRef(false);
 
   const blocker = locationStepBlocker(draft) ?? detailsStepBlocker(draft);
+  // Says where a new post will end up, when that isn't "everywhere".
+  const hasMedia = !!(draft.photoUri || draft.song);
+  const storageNote = editing
+    ? null
+    : !IS_SUPABASE_CONFIGURED
+      ? NOT_CONNECTED_MESSAGE
+      : hasMedia
+        ? LOCAL_ONLY_MEDIA_MESSAGE
+        : null;
 
   const changeMode = (next: PreviewMode) => {
     setMode(next);
     // Start each view from the top, like opening the gem.
     scrollRef.current?.scrollTo({ y: 0, animated: false });
+  };
+
+  /** Adds the gem's text to the shared database and returns its new id. */
+  const insertRemoteGem = async (coords: Coordinates) => {
+    const { supabase, userId } = await getOrCreateAnonymousUser();
+    const { data, error } = await supabase
+      .from("gems")
+      .insert({
+        title: draft.title.trim(),
+        description: draft.description.trim(),
+        location_label: draft.locationLabel.trim(),
+        latitude: coords.latitude,
+        longitude: coords.longitude,
+        address: draft.address,
+        tags: draft.tags,
+        photo_path: null,
+        author_id: userId,
+      })
+      .select("id")
+      .single();
+
+    if (error) throw error;
+    if (!data) throw new Error("Supabase did not return the saved gem ID.");
+    return data.id;
   };
 
   /** Keeps the post's id, date and replies. */
@@ -69,11 +104,6 @@ export default function AddReviewStep() {
 
   const publish = async () => {
     if (publishingRef.current || blocker || !draft.coords) return;
-    if (!editing && !pendingLocalGem && draft.photoUri) {
-      setFailureMessage(PHOTO_UPLOAD_MESSAGE);
-      return;
-    }
-
     publishingRef.current = true;
     setPublishing(true);
     setFailureMessage(null);
@@ -85,29 +115,22 @@ export default function AddReviewStep() {
 
       let gemToSave = pendingLocalGem;
       if (!gemToSave) {
-        const { supabase, userId } = await getOrCreateAnonymousUser();
-        const { data, error } = await supabase
-          .from("gems")
-          .insert({
-            title: draft.title.trim(),
-            description: draft.description.trim(),
-            location_label: draft.locationLabel.trim(),
-            latitude: draft.coords.latitude,
-            longitude: draft.coords.longitude,
-            address: draft.address,
-            tags: draft.tags,
-            photo_path: null,
-            author_id: userId,
-          })
-          .select("id")
-          .single();
-
-        if (error) throw error;
-        if (!data) throw new Error("Supabase did not return the saved gem ID.");
+        // Save the picture first: once the database has the gem, retrying must not add it twice.
+        const localId = `gem-${Date.now()}`;
+        const photoUrl = draft.photoUri ? await saveGemMedia(draft.photoUri, localId) : undefined;
+        let id = localId;
+        if (IS_SUPABASE_CONFIGURED) {
+          try {
+            id = await insertRemoteGem(draft.coords);
+          } catch (error) {
+            deleteGemMedia(photoUrl);
+            throw error;
+          }
+        }
 
         gemToSave = gemFromDraft(draft, draft.coords, {
-          id: data.id,
-          photoUrl: undefined,
+          photoUrl,
+          id,
           createdAt: new Date().toISOString(),
           replies: [],
         });
@@ -175,10 +198,7 @@ export default function AddReviewStep() {
       <AddFlowActionBar
         // Editing covers the tab bar, which otherwise clears the home indicator.
         bottomInset={editing ? insets.bottom : 0}
-        hint={
-          failureMessage ??
-          (draft.photoUri && !editing && !pendingLocalGem ? PHOTO_UPLOAD_MESSAGE : blocker)
-        }
+        hint={failureMessage ?? blocker ?? storageNote}
         label={
           editing
             ? publishing
