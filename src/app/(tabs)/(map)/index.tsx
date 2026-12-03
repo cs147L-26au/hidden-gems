@@ -1,7 +1,7 @@
 import type BottomSheet from "@gorhom/bottom-sheet";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Keyboard, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import MapView, { Marker } from "react-native-maps";
 import Reanimated, {
@@ -12,20 +12,21 @@ import Reanimated, {
   useSharedValue,
 } from "react-native-reanimated";
 
-import { SearchIcon } from "@/components/icons/NavIcons";
 import { COLLAPSED_SHEET_HEIGHT, GemFeedSheet } from "@/components/map/GemFeedSheet";
 import { GemMarker } from "@/components/map/GemMarker";
+import { PlaceSearch } from "@/components/map/PlaceSearch";
 import { RecenterButton } from "@/components/map/RecenterButton";
 import { UserLocationDot } from "@/components/map/UserLocationDot";
 import { useGems } from "@/context/GemsContext";
 import { useMapControls } from "@/context/MapControlsContext";
 import { useUnlockedGems } from "@/context/UnlockedGemsContext";
-import type { Gem } from "@/data/types";
+import type { Coordinates, Gem } from "@/data/types";
 import { useLocation } from "@/hooks/useLocation";
 import { isGemCollected } from "@/lib/gemAccess";
 import { LIGHT_MAP_STYLE } from "@/lib/lightMapStyle";
 import { FALLBACK_REGION } from "@/lib/locationConfig";
 import { mapLocationMessage } from "@/lib/locationStatus";
+import type { Place } from "@/lib/places";
 
 const PIN_SIZE = 42;
 /** Floating map overlays cap text growth so they never bury the map; detail screens scale fully. */
@@ -43,6 +44,8 @@ export default function MapScreen() {
   const sheetRef = useRef<BottomSheet>(null);
   const hasCenteredRef = useRef(false);
   const handledFocusIdRef = useRef<number | null>(null);
+  /** The middle of what's on screen, for favoring nearby search results. */
+  const centerRef = useRef<Coordinates>(FALLBACK_REGION);
   const [sheetExpanded, setSheetExpanded] = useState(false);
   // Tracks the slider continuously so the recenter button fades out the moment
   // it's pulled up (not only once a snap settles) and stays gone while it's up.
@@ -69,7 +72,7 @@ export default function MapScreen() {
     return gem ? isCollected(gem) : isUnlocked(id);
   };
   const visible = (gem: Gem) =>
-    !isHiddenByFilter(gem, isCollectedById) || gem.id === focusedGemId;
+    !isHiddenByFilter(gem, isCollectedById, coords) || gem.id === focusedGemId;
   const sliderGems = gems.filter(visible);
   const markerGems = sliderGems;
 
@@ -125,6 +128,16 @@ export default function MapScreen() {
     });
   };
 
+  const goToPlace = (place: Place) => {
+    hasCenteredRef.current = true; // don't let a late first fix yank the camera away
+    setFocusedGemId(null);
+    sheetRef.current?.snapToIndex(0);
+    mapRef.current?.animateToRegion(
+      { ...place.coords, latitudeDelta: place.span, longitudeDelta: place.span },
+      FOCUS_ANIMATION_MS
+    );
+  };
+
   const openGem = (gem: Gem) => {
     setSelectedGemId(gem.id);
     router.push(`/gem/${gem.id}`);
@@ -139,7 +152,14 @@ export default function MapScreen() {
         showsUserLocation={false}
         mapType={Platform.OS === "ios" ? "mutedStandard" : "standard"}
         customMapStyle={Platform.OS === "android" ? LIGHT_MAP_STYLE : undefined}
-        onPanDrag={() => focusedGemId && setFocusedGemId(null)}
+        onPanDrag={() => {
+          Keyboard.dismiss();
+          if (focusedGemId) setFocusedGemId(null);
+        }}
+        onPress={() => Keyboard.dismiss()}
+        onRegionChangeComplete={(region) => {
+          centerRef.current = { latitude: region.latitude, longitude: region.longitude };
+        }}
       >
         {markerGems.map((gem) => {
           const selected = gem.id === selectedGemId;
@@ -170,12 +190,11 @@ export default function MapScreen() {
       </MapView>
 
       <View style={[styles.topStack, { top: insets.top + 8 }]} pointerEvents="box-none">
-        <View style={styles.searchBar} pointerEvents="none">
-          <SearchIcon />
-          <Text style={styles.searchPlaceholder} maxFontSizeMultiplier={MAP_CHROME_MAX_SCALE}>
-            Search here...
-          </Text>
-        </View>
+        <PlaceSearch
+          getCenter={() => centerRef.current}
+          onSelect={goToPlace}
+          maxFontSizeMultiplier={MAP_CHROME_MAX_SCALE}
+        />
 
         {statusMessage && (
           <View style={styles.statusBanner} accessibilityRole="alert">
@@ -212,6 +231,7 @@ export default function MapScreen() {
       <GemFeedSheet
         sheetRef={sheetRef}
         gems={sliderGems}
+        allGems={gems}
         userCoords={coords}
         previewGemId={focusedGemId}
         onSelectGem={openGem}
@@ -236,24 +256,6 @@ const styles = StyleSheet.create({
     left: 16,
     right: 16,
     gap: 10,
-  },
-  searchBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    backgroundColor: "#ffffff",
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    shadowColor: "#000",
-    shadowOpacity: 0.12,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 4,
-  },
-  searchPlaceholder: {
-    color: "#6E6A85",
-    fontSize: 16,
   },
   statusBanner: {
     backgroundColor: "rgba(28,26,58,0.94)",

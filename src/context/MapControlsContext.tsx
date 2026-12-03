@@ -1,8 +1,20 @@
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
-import type { Gem } from "@/data/types";
+import type { Coordinates, Gem } from "@/data/types";
 import { isOwnGem } from "@/lib/currentUser";
+import { distanceMeters, METERS_PER_MILE } from "@/lib/distance";
+
+export type SortOrder = "distance" | "recent";
+
+export interface GemFilters {
+  /** A gem matches if it has any of these; empty means any tags. */
+  tags: string[];
+  /** Null means any distance. */
+  radiusMiles: number | null;
+}
+
+export const NO_FILTERS: GemFilters = { tags: [], radiusMiles: null };
 
 interface FocusRequest {
   gemId: string;
@@ -18,8 +30,12 @@ interface MapControlsContextValue {
    */
   showCollected: boolean;
   setShowCollected: (value: boolean) => void;
-  /** Applies the switch; used by the map markers and the slider alike. */
-  isHiddenByFilter: (gem: Gem, isCollected: (id: string) => boolean) => boolean;
+  filters: GemFilters;
+  setFilters: (filters: GemFilters) => void;
+  sortOrder: SortOrder;
+  setSortOrder: (order: SortOrder) => void;
+  /** Applies the switch and filters; used by the map markers and the slider alike. */
+  isHiddenByFilter: (gem: Gem, isCollected: (id: string) => boolean, userCoords: Coordinates | null) => boolean;
   /** Latest "Show on Map" request (e.g. from the Chest); the Map screen consumes it. */
   focusRequest: FocusRequest | null;
   requestFocus: (gemId: string) => void;
@@ -35,21 +51,33 @@ export function MapControlsProvider({ children }: { children: ReactNode }) {
     setFocusRequest((prev) => ({ gemId, requestId: (prev?.requestId ?? 0) + 1 }));
   }, []);
 
+  const [filters, setFilters] = useState<GemFilters>(NO_FILTERS);
+  const [sortOrder, setSortOrder] = useState<SortOrder>("distance");
+
   const isHiddenByFilter = useCallback(
-    (gem: Gem, isCollected: (id: string) => boolean) =>
-      !showCollected && (isOwnGem(gem) || isCollected(gem.id)),
-    [showCollected]
+    (gem: Gem, isCollected: (id: string) => boolean, userCoords: Coordinates | null) => {
+      if (!showCollected && (isOwnGem(gem) || isCollected(gem.id))) return true;
+      if (filters.tags.length > 0 && !gem.tags.some((tag) => filters.tags.includes(tag))) return true;
+      // Without a location there's nothing to measure from, so the radius waits.
+      if (filters.radiusMiles === null || !userCoords) return false;
+      return distanceMeters(userCoords, gem.coords) > filters.radiusMiles * METERS_PER_MILE;
+    },
+    [showCollected, filters]
   );
 
   const value = useMemo(
     () => ({
       showCollected,
       setShowCollected,
+      filters,
+      setFilters,
+      sortOrder,
+      setSortOrder,
       isHiddenByFilter,
       focusRequest,
       requestFocus,
     }),
-    [showCollected, isHiddenByFilter, focusRequest, requestFocus]
+    [showCollected, filters, sortOrder, isHiddenByFilter, focusRequest, requestFocus]
   );
 
   return <MapControlsContext.Provider value={value}>{children}</MapControlsContext.Provider>;

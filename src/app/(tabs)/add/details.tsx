@@ -5,10 +5,8 @@ import {
   Image,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -21,6 +19,7 @@ import {
   Field,
   SecondaryButton,
 } from "@/components/add/AddFlowChrome";
+import { TagToggle } from "@/components/gem/TagToggle";
 import {
   DESCRIPTION_MAX,
   detailsStepBlocker,
@@ -31,6 +30,7 @@ import {
   useAddGemDraft,
 } from "@/context/AddGemDraftContext";
 import { PHOTO_SOURCE_HINT, pickPhoto } from "@/lib/pickPhoto";
+import { COMMON_TAGS } from "@/lib/tags";
 
 /** "#Late Night" → "late-night", matching how tags read elsewhere. */
 function cleanTag(text: string): string {
@@ -48,6 +48,11 @@ export default function AddDetailsStep() {
     setTagText("");
     if (!tag || draft.tags.includes(tag) || draft.tags.length >= MAX_TAGS) return;
     update({ tags: [...draft.tags, tag] });
+  };
+
+  const toggleTag = (tag: string) => {
+    if (draft.tags.includes(tag)) update({ tags: draft.tags.filter((other) => other !== tag) });
+    else if (draft.tags.length < MAX_TAGS) update({ tags: [...draft.tags, tag] });
   };
 
   const choosePhoto = async () => {
@@ -132,21 +137,21 @@ export default function AddDetailsStep() {
         </Field>
 
         <Field label="Tags (optional)" helper={`Everyone can see these. Up to ${MAX_TAGS}. Use them to hint at the spot.`}>
-          {draft.tags.length > 0 && (
-            <View style={styles.tags}>
-              {draft.tags.map((tag) => (
-                <Pressable
+          {/* Common tags to tap, with any of their own listed first. */}
+          <View style={styles.tags}>
+            {[...draft.tags.filter((tag) => !COMMON_TAGS.includes(tag)), ...COMMON_TAGS].map((tag) => {
+              const selected = draft.tags.includes(tag);
+              return (
+                <TagToggle
                   key={tag}
-                  style={({ pressed }) => [styles.tag, pressed && styles.tagPressed]}
-                  onPress={() => update({ tags: draft.tags.filter((other) => other !== tag) })}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Remove tag ${tag}`}
-                >
-                  <Text style={styles.tagText}>#{tag} ×</Text>
-                </Pressable>
-              ))}
-            </View>
-          )}
+                  tag={tag}
+                  selected={selected}
+                  disabled={!selected && draft.tags.length >= MAX_TAGS}
+                  onPress={() => toggleTag(tag)}
+                />
+              );
+            })}
+          </View>
           {draft.tags.length < MAX_TAGS && (
             <View style={styles.row}>
               <DarkTextInput
@@ -155,7 +160,7 @@ export default function AddDetailsStep() {
                 onChangeText={setTagText}
                 onSubmitEditing={addTag}
                 submitBehavior="submit"
-                placeholder="e.g. sunset"
+                placeholder="Or add your own"
                 maxLength={TAG_MAX}
                 autoCapitalize="none"
                 returnKeyType="done"
@@ -170,7 +175,11 @@ export default function AddDetailsStep() {
       <AddFlowActionBar
         // Editing covers the tab bar, which otherwise clears the home indicator.
         bottomInset={editing ? insets.bottom : 0}
-        hint={blocker} label="Review" disabled={!!blocker || picking} onPress={handleContinue} />
+        hint={blocker}
+        label="Review"
+        disabled={!!blocker || picking}
+        onPress={handleContinue}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -193,22 +202,5 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 8,
-  },
-  tag: {
-    minHeight: 44,
-    justifyContent: "center",
-    paddingHorizontal: 14,
-    borderRadius: 22,
-    backgroundColor: "rgba(203,163,255,0.18)",
-    borderWidth: 1,
-    borderColor: "rgba(203,163,255,0.45)",
-  },
-  tagPressed: {
-    opacity: 0.7,
-  },
-  tagText: {
-    color: "#E4D2FF",
-    fontSize: 15,
-    fontWeight: "600",
   },
 });
