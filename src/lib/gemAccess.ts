@@ -2,7 +2,12 @@ import type { Coordinates, Gem } from "@/data/types";
 import { CURRENT_USER, CURRENT_USER_ID, isOwnGem } from "@/lib/currentUser";
 import { getOrCreateAnonymousUser, type VisibleGemRow } from "@/lib/supabase";
 
-export function mapVisibleGem(row: VisibleGemRow, userId: string): Gem {
+export function mapVisibleGem(
+  row: VisibleGemRow,
+  userId: string,
+  photoPath?: string,
+  photoUrl?: string
+): Gem {
   const isOwner = row.is_owner || row.author_id === userId;
 
   return {
@@ -22,6 +27,8 @@ export function mapVisibleGem(row: VisibleGemRow, userId: string): Gem {
     },
     locationLabel: row.location_label,
     address: row.address ?? undefined,
+    photoPath,
+    photoUrl,
     description: row.description,
     tags: row.tags,
     createdAt: row.created_at,

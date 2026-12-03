@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { useRef, useState } from "react";
 import type { ComponentRef } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AddFlowActionBar, AddFlowHeader, addStyles, SecondaryButton } from "@/components/add/AddFlowChrome";
@@ -12,10 +12,17 @@ import { useGems } from "@/context/GemsContext";
 import type { Coordinates, Gem, VoiceMemo } from "@/data/types";
 import { gemFromDraft } from "@/lib/draftGem";
 import { deleteGemMedia, saveGemMedia } from "@/lib/gemMedia";
-import { getOrCreateAnonymousUser, IS_SUPABASE_CONFIGURED } from "@/lib/supabase";
+import {
+  getGemPhotoUrl,
+  getOrCreateAnonymousUser,
+  IS_SUPABASE_CONFIGURED,
+  removeGemPhotoFromSupabase,
+  updateSupabaseGemRow,
+  uploadGemPhotoToSupabase,
+} from "@/lib/supabase";
 
 const LOCAL_ONLY_MEDIA_MESSAGE =
-  "Your photo, song and voice memo stay on this phone for now. Friends only get the text.";
+  "Your song and voice memo stay on this phone for now.";
 const NOT_CONNECTED_MESSAGE = "The database isn't set up, so this gem is saved on this phone only.";
 const LOCAL_SAVE_RETRY_MESSAGE = "Gem saved to Supabase. Retry saving it on this device.";
 
@@ -49,12 +56,12 @@ export default function AddReviewStep() {
 
   const blocker = locationStepBlocker(draft) ?? detailsStepBlocker(draft);
   // Says where a new post will end up, when that isn't "everywhere".
-  const hasMedia = !!(draft.photoUri || draft.song || draft.voiceMemo);
+  const hasLocalOnlyMedia = !!(draft.song || draft.voiceMemo);
   const storageNote = editing
     ? null
     : !IS_SUPABASE_CONFIGURED
       ? NOT_CONNECTED_MESSAGE
-      : hasMedia
+      : hasLocalOnlyMedia
         ? LOCAL_ONLY_MEDIA_MESSAGE
         : null;
 
@@ -65,8 +72,8 @@ export default function AddReviewStep() {
   };
 
   /** Copies the draft's files somewhere permanent. A failure leaves none behind. */
-  const saveMedia = async (name: string) => {
-    const photoUrl = draft.photoUri ? await saveGemMedia(draft.photoUri, name) : undefined;
+  const saveMedia = async (name: string, includePhoto: boolean) => {
+    const photoUrl = includePhoto && draft.photoUri ? await saveGemMedia(draft.photoUri, name) : undefined;
     try {
       const voiceMemo: VoiceMemo | undefined = draft.voiceMemo
         ? { ...draft.voiceMemo, uri: await saveGemMedia(draft.voiceMemo.uri, `${name}-memo`) }
@@ -78,7 +85,7 @@ export default function AddReviewStep() {
     }
   };
 
-  /** Adds the gem's text to the shared database and returns its new id. */
+  /** Inserts the row, uploads its photo, and returns remote ownership/media metadata. */
   const insertRemoteGem = async (coords: Coordinates) => {
     const { supabase, userId } = await getOrCreateAnonymousUser();
     const { data, error } = await supabase
@@ -99,13 +106,129 @@ export default function AddReviewStep() {
 
     if (error) throw error;
     if (!data) throw new Error("Supabase did not return the saved gem ID.");
-    return data.id;
+
+    let photoPath: string | undefined;
+    try {
+      if (draft.photoUri) {
+        photoPath = await uploadGemPhotoToSupabase(draft.photoUri, data.id);
+        const { data: photoUpdated, error: photoUpdateError } = await supabase
+          .from("gems")
+          .update({ photo_path: photoPath })
+          .eq("id", data.id)
+          .eq("author_id", userId)
+          .select("id")
+          .maybeSingle();
+        if (photoUpdateError) throw photoUpdateError;
+        if (!photoUpdated) throw new Error("The uploaded photo couldn't be attached to its gem.");
+      }
+
+      return {
+        id: data.id,
+        userId,
+        photoPath,
+        photoUrl: photoPath ? await getGemPhotoUrl(photoPath) : undefined,
+      };
+    } catch (error) {
+      const cleanupErrors: string[] = [];
+      if (photoPath) {
+        try {
+          await removeGemPhotoFromSupabase(photoPath);
+        } catch (cleanupError) {
+          cleanupErrors.push(`photo cleanup failed: ${describePublishError(cleanupError)}`);
+        }
+      }
+      const { error: rowCleanupError } = await supabase
+        .from("gems")
+        .delete()
+        .eq("id", data.id)
+        .eq("author_id", userId);
+      if (rowCleanupError) cleanupErrors.push(`gem cleanup failed: ${describePublishError(rowCleanupError)}`);
+      throw new Error(
+        [describePublishError(error), ...cleanupErrors].join(" · ")
+      );
+    }
   };
 
   /** Keeps the post's id, date and replies. */
   const saveEdits = async (gem: Gem, coords: Coordinates) => {
     const oldPhoto = gem.photoUrl;
-    const photoChanged = draft.photoUri !== (oldPhoto ?? null);
+    const photoChanged =
+      draft.photoUri !== (oldPhoto ?? null) &&
+      !(gem.source === "supabase" && /^https?:\/\//i.test(draft.photoUri ?? ""));
+
+    if (gem.source === "supabase") {
+      let photoPath = gem.photoPath;
+      let photoUrl = oldPhoto;
+      let uploadedPath: string | undefined;
+      const oldMemo = gem.voiceMemo?.uri;
+      const memoChanged = draft.voiceMemo?.uri !== oldMemo;
+      let voiceMemo = gem.voiceMemo;
+
+      try {
+        if (memoChanged) {
+          voiceMemo = draft.voiceMemo
+            ? {
+                ...draft.voiceMemo,
+                uri: await saveGemMedia(draft.voiceMemo.uri, `${gem.id}-memo-${Date.now()}`),
+              }
+            : undefined;
+        }
+        if (photoChanged) {
+          if (draft.photoUri) {
+            uploadedPath = await uploadGemPhotoToSupabase(draft.photoUri, gem.id);
+            photoPath = uploadedPath;
+            photoUrl = await getGemPhotoUrl(uploadedPath);
+          } else {
+            photoPath = undefined;
+            photoUrl = undefined;
+          }
+        }
+
+        await updateSupabaseGemRow(gem.id, {
+          title: draft.title.trim(),
+          description: draft.description.trim(),
+          location_label: draft.locationLabel.trim(),
+          latitude: coords.latitude,
+          longitude: coords.longitude,
+          address: draft.address,
+          tags: draft.tags,
+          photo_path: photoPath ?? null,
+        });
+      } catch (error) {
+        if (memoChanged) deleteGemMedia(voiceMemo?.uri);
+        if (uploadedPath) {
+          try {
+            await removeGemPhotoFromSupabase(uploadedPath);
+          } catch (cleanupError) {
+            throw new Error(
+              `${describePublishError(error)} · uploaded photo cleanup failed: ${describePublishError(cleanupError)}`
+            );
+          }
+        }
+        throw error;
+      }
+
+      updateGem(gemFromDraft(draft, coords, {
+        ...gem,
+        photoUrl,
+        photoPath,
+        voiceMemo,
+      }));
+
+      let cleanupWarning: string | null = null;
+      if (photoChanged && gem.photoPath) {
+        try {
+          await removeGemPhotoFromSupabase(gem.photoPath);
+        } catch (error) {
+          cleanupWarning = `Changes were saved, but the previous photo couldn't be removed: ${describePublishError(error)}`;
+        }
+      }
+      if (memoChanged) deleteGemMedia(oldMemo);
+      if (cleanupWarning) Alert.alert("Changes saved", cleanupWarning);
+      router.dismissTo({ pathname: "/gem/[id]", params: { id: gem.id } });
+      return;
+    }
+
     let photoUrl = oldPhoto;
     if (photoChanged) {
       // A new file name each time, so the old picture can't show from the image cache.
@@ -140,11 +263,13 @@ export default function AddReviewStep() {
       if (!gemToSave) {
         // Save the files first: once the database has the gem, retrying must not add it twice.
         const localId = `gem-${Date.now()}`;
-        const media = await saveMedia(localId);
+        const media = await saveMedia(localId, !IS_SUPABASE_CONFIGURED);
         let id = localId;
+        let remoteGem: Awaited<ReturnType<typeof insertRemoteGem>> | undefined;
         if (IS_SUPABASE_CONFIGURED) {
           try {
-            id = await insertRemoteGem(draft.coords);
+            remoteGem = await insertRemoteGem(draft.coords);
+            id = remoteGem.id;
           } catch (error) {
             deleteGemMedia(media.photoUrl);
             deleteGemMedia(media.voiceMemo?.uri);
@@ -154,6 +279,13 @@ export default function AddReviewStep() {
 
         gemToSave = gemFromDraft(draft, draft.coords, {
           ...media,
+          ...(remoteGem && {
+            ownerId: remoteGem.userId,
+            photoPath: remoteGem.photoPath,
+            photoUrl: remoteGem.photoUrl,
+            source: "supabase",
+            supabaseAccess: { isOwner: true, isCollected: false },
+          }),
           id,
           createdAt: new Date().toISOString(),
           replies: [],
