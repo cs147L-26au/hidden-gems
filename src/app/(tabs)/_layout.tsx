@@ -3,6 +3,7 @@ import { Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AddIcon, BellIcon, ChestIcon, MapIcon, ProfileIcon } from "@/components/icons/NavIcons";
+import { useNotifications } from "@/context/NotificationsContext";
 import { colors, TAB_BAR_CONTENT_HEIGHT } from "@/theme/colors";
 
 /** The Add tab's own accent, so it pops without changing the bar's rhythm. */
@@ -26,8 +27,34 @@ function TabIcon({ icon, focused }: { icon: React.ReactNode; focused: boolean })
   );
 }
 
+/** The bell, with a dot while there's something new. */
+function BellTabIcon({ color, focused }: { color: string; focused: boolean }) {
+  const { unreadCount } = useNotifications();
+  return (
+    <View>
+      <TabIcon focused={focused} icon={<BellIcon color={color} />} />
+      {unreadCount > 0 && !focused && (
+        <View
+          style={{
+            position: "absolute",
+            top: 2,
+            right: 8,
+            width: 11,
+            height: 11,
+            borderRadius: 6,
+            backgroundColor: "#FF6B7A",
+            borderWidth: 2,
+            borderColor: colors.navy,
+          }}
+        />
+      )}
+    </View>
+  );
+}
+
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
+  const { unreadCount } = useNotifications();
 
   return (
     <Tabs
@@ -105,9 +132,9 @@ export default function TabsLayout() {
         name="notifications"
         options={{
           title: "Notifications",
-          tabBarIcon: ({ color, focused }) => (
-            <TabIcon focused={focused} icon={<BellIcon color={color as string} />} />
-          ),
+          // The dot is only visual, so say it too.
+          tabBarAccessibilityLabel: unreadCount > 0 ? `Notifications, ${unreadCount} new` : "Notifications",
+          tabBarIcon: ({ color, focused }) => <BellTabIcon color={color as string} focused={focused} />,
         }}
       />
       <Tabs.Screen
