@@ -13,6 +13,8 @@ export function draftFromGem(gem: Gem): AddGemDraft {
     description: gem.description,
     tags: gem.tags,
     photoUri: gem.photoUrl ?? null,
+    song: gem.song ?? null,
+    voiceMemo: gem.voiceMemo ?? null,
   };
 }
 
@@ -25,7 +27,9 @@ export function draftHasChanges(draft: AddGemDraft, gem: Gem): boolean {
     draft.title !== gem.title ||
     draft.description !== gem.description ||
     draft.tags.join() !== gem.tags.join() ||
-    draft.photoUri !== (gem.photoUrl ?? null)
+    draft.photoUri !== (gem.photoUrl ?? null) ||
+    draft.song?.id !== gem.song?.id ||
+    draft.voiceMemo?.uri !== gem.voiceMemo?.uri
   );
 }
 
@@ -33,7 +37,7 @@ export function draftHasChanges(draft: AddGemDraft, gem: Gem): boolean {
 export function gemFromDraft(
   draft: AddGemDraft,
   coords: Coordinates,
-  { id, photoUrl, createdAt, replies }: Pick<Gem, "id" | "photoUrl" | "createdAt" | "replies">
+  { id, photoUrl, voiceMemo, createdAt, replies }: Pick<Gem, "id" | "photoUrl" | "voiceMemo" | "createdAt" | "replies">
 ): Gem {
   return {
     id,
@@ -46,6 +50,8 @@ export function gemFromDraft(
     address: draft.address ?? undefined,
     photoUrl,
     description: draft.description.trim(),
+    song: draft.song ?? undefined,
+    voiceMemo,
     tags: draft.tags,
     createdAt,
     replies,

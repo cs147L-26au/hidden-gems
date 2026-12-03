@@ -43,8 +43,15 @@
         "expo-image-picker",
         {
           "photosPermission": "Hidden Gems uses your photos so you can add one to a gem you post.",
-          "cameraPermission": false,
-          "microphonePermission": false
+          "cameraPermission": "Hidden Gems uses your camera so you can take a photo for a gem you post.",
+          "microphonePermission": "Hidden Gems uses your microphone to record voice memos for the gems you post."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Hidden Gems uses your microphone to record voice memos for the gems you post.",
+          "enableBackgroundPlayback": false
         }
       ]
     ],

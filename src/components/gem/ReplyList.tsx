@@ -8,11 +8,13 @@ import {
   TextInput,
   View,
 } from "react-native";
-import Svg, { Circle, Path } from "react-native-svg";
 
 import { timeAgo } from "@/components/gem/GemCard";
+import { PhotoIcon } from "@/components/icons/MediaIcons";
 import type { Reply } from "@/data/types";
+import { comingSoon } from "@/lib/comingSoon";
 import { isOwnReply } from "@/lib/currentUser";
+import { HAS_IMAGE_PICKER } from "@/lib/nativeFeatures";
 import { pickPhoto } from "@/lib/pickPhoto";
 
 interface ReplyListProps {
@@ -24,47 +26,6 @@ interface ReplyListProps {
 interface ReplyDraft {
   text: string;
   photoUri?: string;
-}
-
-function PhotoAddIcon() {
-  return (
-    <Svg
-      width={28}
-      height={28}
-      viewBox="0 0 24 24"
-      fill="none"
-      accessibilityLabel="Add photo"
-    >
-      <Path
-        d="M4 6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6Z"
-        stroke="#ffffff"
-        strokeWidth={1.8}
-        strokeLinejoin="round"
-      />
-      <Circle cx={9} cy={8.5} r={1.25} fill="#ffffff" />
-      <Path
-        d="m5 15 3.5-3.5 3 3 2-2 2.5 2.5"
-        stroke="#ffffff"
-        strokeWidth={1.8}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Circle
-        cx={19}
-        cy={18.5}
-        r={4.1}
-        fill="#A64DFF"
-        stroke="#3A374C"
-        strokeWidth={1}
-      />
-      <Path
-        d="M19 16.5v4m-2-2h4"
-        stroke="#ffffff"
-        strokeWidth={2}
-        strokeLinecap="round"
-      />
-    </Svg>
-  );
 }
 
 export function ReplyList({
@@ -224,13 +185,17 @@ export function ReplyComposer({
   const hasContent = !!text.trim() || !!photoUri;
 
   const addPhoto = async () => {
+    if (!HAS_IMAGE_PICKER) {
+      comingSoon("Adding a photo");
+      return;
+    }
     setPickingPhoto(true);
     try {
       const uri = await pickPhoto();
       if (uri) setPhotoUri(uri);
     } catch {
       Alert.alert(
-        "Couldn't add that picture",
+        "Couldn't add that photo",
         "Please try again or choose a different one.",
       );
     } finally {
@@ -292,9 +257,9 @@ export function ReplyComposer({
           accessibilityRole="button"
           accessibilityLabel="Add a photo"
           accessibilityState={{ disabled: pickingPhoto || sendInProgress }}
-          accessibilityHint="Opens your photo library"
         >
-          <PhotoAddIcon />
+          <PhotoIcon />
+          <Text style={styles.attachText}>Photo</Text>
         </Pressable>
         <Pressable
           style={({ pressed }) => [styles.cancelButton, pressed && styles.buttonPressed]}
@@ -486,12 +451,19 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
   },
   attachButton: {
-    width: 56,
-    height: 56,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 28,
+    gap: 6,
+    minHeight: 52,
+    paddingHorizontal: 16,
+    borderRadius: 26,
     backgroundColor: "#3A374C",
+  },
+  attachText: {
+    color: "#ffffff",
+    fontSize: 15,
+    fontWeight: "700",
   },
   cancelButton: {
     minHeight: 52,

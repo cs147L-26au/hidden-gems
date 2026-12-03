@@ -40,6 +40,10 @@ function withCurrentPhoto(gem: Gem): Gem {
   return {
     ...gem,
     photoUrl: currentMediaUri(gem.photoUrl),
+    voiceMemo: gem.voiceMemo && {
+      ...gem.voiceMemo,
+      uri: currentMediaUri(gem.voiceMemo.uri) ?? gem.voiceMemo.uri,
+    },
     replies: gem.replies.map((reply) => ({
       ...reply,
       photoUrl: currentMediaUri(reply.photoUrl),

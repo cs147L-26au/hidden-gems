@@ -1,28 +1,31 @@
-import { requireOptionalNativeModule } from "expo";
-import { File } from "expo-file-system";
+import { Alert, Linking } from "react-native";
+
+// Loaded only when supported; see nativeFeatures.
+const imagePicker = () => require("expo-image-picker") as typeof import("expo-image-picker");
 
 /**
- * Importing expo-image-picker crashes an app that was built without it (like
- * our older development build), so check first and only require() it then.
- */
-const HAS_PHOTO_PICKER = requireOptionalNativeModule("ExponentImagePicker") !== null;
-
-/**
- * Lets the user choose a picture; null if they cancel. Opens their photo
- * library, or the system file picker (part of every Expo app) when this
- * build doesn't include the photo picker. Neither needs a permission prompt.
+ * Opens the photo library; null if they cancel. Needs no permission prompt.
+ * Only call this when HAS_IMAGE_PICKER is true.
  */
 export async function pickPhoto(): Promise<string | null> {
-  if (HAS_PHOTO_PICKER) {
-    const { launchImageLibraryAsync } = require("expo-image-picker") as typeof import("expo-image-picker");
-    const picked = await launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
-    return picked.canceled ? null : (picked.assets[0]?.uri ?? null);
-  }
-  const picked = await File.pickFileAsync({ mimeTypes: "image/*" });
-  return picked.canceled ? null : picked.result.uri;
+  const picked = await imagePicker().launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
+  return picked.canceled ? null : (picked.assets[0]?.uri ?? null);
 }
 
-/** Where the button will look, so people know where their picture needs to be. */
-export const PHOTO_SOURCE_HINT = HAS_PHOTO_PICKER
-  ? "Choose one from your photos."
-  : "Choose one from your files. On iPhone, save the photo to the Files app first.";
+/**
+ * Opens the camera; null if they cancel or haven't allowed it. Only call this
+ * when HAS_IMAGE_PICKER is true.
+ */
+export async function takePhoto(): Promise<string | null> {
+  const { requestCameraPermissionsAsync, launchCameraAsync } = imagePicker();
+  const permission = await requestCameraPermissionsAsync();
+  if (!permission.granted) {
+    Alert.alert("Camera is off", "Turn on camera access in Settings to take a photo.", [
+      { text: "Not now", style: "cancel" },
+      { text: "Open Settings", onPress: () => void Linking.openSettings() },
+    ]);
+    return null;
+  }
+  const taken = await launchCameraAsync({ mediaTypes: ["images"], quality: 0.8 });
+  return taken.canceled ? null : (taken.assets[0]?.uri ?? null);
+}

@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useMemo, useState } from "react
 import type { Href } from "expo-router";
 import type { ReactNode } from "react";
 
-import type { Coordinates, Gem } from "@/data/types";
+import type { Coordinates, Gem, Song, VoiceMemo } from "@/data/types";
 import { draftFromGem } from "@/lib/draftGem";
 
 export const MAX_TAGS = 3;
@@ -22,6 +22,8 @@ export interface AddGemDraft {
   description: string;
   tags: string[];
   photoUri: string | null;
+  song: Song | null;
+  voiceMemo: VoiceMemo | null;
 }
 
 const EMPTY_DRAFT: AddGemDraft = {
@@ -32,6 +34,8 @@ const EMPTY_DRAFT: AddGemDraft = {
   description: "",
   tags: [],
   photoUri: null,
+  song: null,
+  voiceMemo: null,
 };
 
 interface AddGemDraftContextValue {

@@ -78,6 +78,7 @@ export default function GemDetailRoute() {
           setDeleted(gem);
           deleteGem(gem.id);
           deleteGemMedia(gem.photoUrl);
+          deleteGemMedia(gem.voiceMemo?.uri);
           gem.replies.forEach((reply) => {
             deleteGemMedia(reply.photoUrl);
           });

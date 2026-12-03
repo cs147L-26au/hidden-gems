@@ -88,6 +88,11 @@ interface Database {
 
 let publishingClient: SupabaseClient<Database> | null = null;
 
+/** False without a .env file; gems can then only be saved on this device. */
+export const IS_SUPABASE_CONFIGURED = !!(
+  process.env.EXPO_PUBLIC_SUPABASE_URL && process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+);
+
 function getSupabaseConfig() {
   const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
   const publishableKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
