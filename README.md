@@ -157,6 +157,33 @@ Apply
 to ensure `gems.id` is non-null and unique. It stops with a clear error if
 existing rows have duplicate or null IDs.
 
+## Private blurred previews for locked gems
+
+Apply
+[`supabase/migrations/20261204033000_private_gem_previews.sql`](./supabase/migrations/20261204033000_private_gem_previews.sql)
+in the Supabase SQL Editor. It adds `gems.preview_photo_path` and creates a
+private `gem-previews` bucket with no client read policy.
+
+In Supabase Dashboard → Edge Functions → Secrets, set
+`GEM_PREVIEW_SERVICE_ROLE_KEY` to the project's service-role key. Keep this key
+server-side; never add it to an `EXPO_PUBLIC_` variable or the app. Link this
+repository to your Supabase project with the Supabase CLI, then deploy:
+
+```sh
+supabase functions deploy gem-previews
+```
+
+Keep JWT verification enabled for the function. The app generates a strongly
+blurred JPEG preview on upload and photo replacement. Existing gems without a
+preview are generated when their owner opens the updated app. The preview
+function checks visibility through `get_visible_gems` before issuing a short-lived
+signed preview URL. Original photos remain in the private `gem-photos` bucket
+and readable only by their owner or a user who collected the gem. Preview
+generation accepts photos up to 15 MB and 24 megapixels.
+For gems inserted directly in Supabase, store the original photo under
+`<author UUID>/<gem UUID>/<filename>` in `gem-photos`; the owner must open the
+updated app once to generate the private preview.
+
 ## Email/password accounts and profile photos
 
 Keep `profiles` limited to the Auth user ID, username, avatar Storage path, and

@@ -80,10 +80,15 @@ export function GemPost({
   const reduceMotion = useReduceMotion();
   const [showBlur, setShowBlur] = useState(!revealed);
   const blurOpacity = useRef(new Animated.Value(revealed ? 0 : 1)).current;
+  const photoUrl = revealed
+    ? gem.photoUrl ?? gem.previewPhotoUrl
+    : gem.previewPhotoUrl ?? (gem.source === "supabase" ? undefined : gem.photoUrl);
+  const blurPhotoUrl = gem.previewPhotoUrl ?? gem.photoUrl;
 
   // Clear the blur in place the moment the gem is collected.
   useEffect(() => {
     if (!revealed || !showBlur) return;
+    if (gem.source === "supabase" && gem.previewPhotoUrl && !gem.photoUrl) return;
     if (reduceMotion) {
       blurOpacity.setValue(0);
       setShowBlur(false);
@@ -94,7 +99,15 @@ export function GemPost({
       duration: REVEAL_MS,
       useNativeDriver: true,
     }).start(() => setShowBlur(false));
-  }, [revealed, showBlur, reduceMotion, blurOpacity]);
+  }, [
+    revealed,
+    showBlur,
+    reduceMotion,
+    blurOpacity,
+    gem.source,
+    gem.previewPhotoUrl,
+    gem.photoUrl,
+  ]);
 
   return (
     <View style={styles.post}>
@@ -110,26 +123,26 @@ export function GemPost({
         </View>
       </View>
 
-      {gem.photoUrl && (
+      {photoUrl && (
         <View>
           <View style={styles.photoCard}>
             <Image
-              source={{ uri: gem.photoUrl }}
+              source={{ uri: photoUrl }}
               style={styles.photo}
               accessibilityLabel={
                 revealed ? `Photo of ${gem.locationLabel}` : undefined
               }
             />
-            {showBlur && (
+            {showBlur && blurPhotoUrl && (
               <Animated.View
                 style={[styles.fill, { opacity: blurOpacity }]}
                 pointerEvents="none"
                 accessibilityLabel="Blurred photo"
               >
                 <Image
-                  source={{ uri: gem.photoUrl }}
+                  source={{ uri: blurPhotoUrl }}
                   style={styles.photo}
-                  blurRadius={40}
+                  blurRadius={gem.previewPhotoUrl ? 0 : 40}
                 />
                 <View style={styles.blurScrim} />
               </Animated.View>

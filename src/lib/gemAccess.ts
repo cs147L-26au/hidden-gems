@@ -10,7 +10,9 @@ export function mapVisibleGem(
   row: VisibleGemRow,
   userId: string,
   photoPath?: string,
-  photoUrl?: string
+  photoUrl?: string,
+  previewPhotoPath?: string,
+  previewPhotoUrl?: string
 ): Gem {
   const isOwner = row.is_owner || row.author_id === userId;
 
@@ -33,6 +35,8 @@ export function mapVisibleGem(
     address: row.address ?? undefined,
     photoPath,
     photoUrl,
+    previewPhotoPath,
+    previewPhotoUrl,
     description: row.description,
     tags: row.tags,
     createdAt: row.created_at,

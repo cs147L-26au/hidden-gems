@@ -14,6 +14,7 @@ import { deleteGemMedia, saveGemMedia } from "@/lib/gemMedia";
 import { getProfileAvatarUrl } from "@/lib/supabase";
 import {
   deleteSupabaseGemRow,
+  removeGemPreviewFromSupabase,
   removeGemPhotoFromSupabase,
 } from "@/lib/supabase";
 
@@ -89,11 +90,21 @@ export default function GemDetailRoute() {
             deleteGem(gem.id);
 
             let cleanupWarning: string | null = null;
+            if (gem.source === "supabase" && gem.previewPhotoPath) {
+              try {
+                await removeGemPreviewFromSupabase(gem.id, gem.previewPhotoPath);
+              } catch (error) {
+                cleanupWarning = `The gem was deleted, but its blurred preview couldn't be removed: ${errorMessage(error)}`;
+              }
+            }
             if (gem.source === "supabase" && gem.photoPath) {
               try {
                 await removeGemPhotoFromSupabase(gem.photoPath);
               } catch (error) {
-                cleanupWarning = `The gem was deleted, but its photo couldn't be removed: ${errorMessage(error)}`;
+                cleanupWarning = [
+                  cleanupWarning,
+                  `The gem was deleted, but its photo couldn't be removed: ${errorMessage(error)}`,
+                ].filter(Boolean).join(" ");
               }
             } else {
               deleteGemMedia(gem.photoUrl);

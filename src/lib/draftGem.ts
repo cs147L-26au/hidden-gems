@@ -42,6 +42,8 @@ export function gemFromDraft(
       Gem,
       | "photoUrl"
       | "photoPath"
+      | "previewPhotoUrl"
+      | "previewPhotoPath"
       | "voiceMemo"
       | "source"
       | "supabaseAccess"
@@ -61,6 +63,8 @@ export function gemFromDraft(
     address: draft.address ?? undefined,
     photoUrl: metadata.photoUrl,
     photoPath: metadata.photoPath,
+    previewPhotoUrl: metadata.previewPhotoUrl,
+    previewPhotoPath: metadata.previewPhotoPath,
     description: draft.description.trim(),
     song: draft.song ?? undefined,
     voiceMemo: metadata.voiceMemo,

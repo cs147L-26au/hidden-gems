@@ -3,6 +3,8 @@ import { File } from "expo-file-system";
 import { createClient } from "@supabase/supabase-js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import type { Coordinates } from "@/data/types";
+
 export const GEM_PHOTOS_BUCKET = "gem-photos";
 export const PROFILE_AVATARS_BUCKET = "profile-avatars";
 
@@ -16,6 +18,7 @@ type GemRow = {
   address: string | null;
   tags: string[];
   photo_path: string | null;
+  preview_photo_path: string | null;
   author_id: string | null;
   username: string | null;
   created_at: string;
@@ -28,7 +31,10 @@ export type ProfileRow = {
   created_at: string;
 };
 
-export type VisibleGemRow = Omit<GemRow, "photo_path" | "username"> & {
+export type VisibleGemRow = Omit<
+  GemRow,
+  "photo_path" | "preview_photo_path" | "username"
+> & {
   username: string | null;
   avatar_path: string | null;
   is_owner: boolean;
@@ -45,6 +51,7 @@ type GemInsert = {
   address: string | null;
   tags: string[];
   photo_path: string | null;
+  preview_photo_path?: string | null;
   author_id: string;
   username?: string | null;
   created_at?: string;
@@ -61,6 +68,7 @@ export type GemUpdate = Partial<
     | "address"
     | "tags"
     | "photo_path"
+    | "preview_photo_path"
   >
 >;
 
@@ -278,11 +286,17 @@ export async function uploadGemPhotoToSupabase(uri: string, gemId: string): Prom
   const localFile = new File(uri);
   const sourceName = uri.split(/[?#]/, 1)[0].split("/").pop() ?? "";
   const extension = /\.([a-z0-9]+)$/i.exec(sourceName)?.[1]?.toLowerCase() ?? "jpg";
-  const contentType = extension === "jpg" ? "image/jpeg" : `image/${extension}`;
+  const contentType = extension === "jpg" || extension === "jpeg"
+    ? "image/jpeg"
+    : `image/${extension}`;
   const path = `${userId}/${gemId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${extension}`;
+  const bytes = await localFile.arrayBuffer();
+  if (bytes.byteLength > 15 * 1024 * 1024) {
+    throw new Error("Choose a photo smaller than 15 MB.");
+  }
   const { error } = await supabase.storage
     .from(GEM_PHOTOS_BUCKET)
-    .upload(path, await localFile.arrayBuffer(), { contentType, upsert: false });
+    .upload(path, bytes, { contentType, upsert: false });
 
   if (error) throw error;
   return path;
@@ -296,6 +310,57 @@ export async function getGemPhotoUrl(path: string): Promise<string> {
 
   if (error) throw error;
   return data.signedUrl;
+}
+
+export async function generateGemPreview(gemId: string): Promise<string> {
+  const { supabase } = await getAuthenticatedUser();
+  const { data, error } = await supabase.functions.invoke("gem-previews", {
+    body: { action: "generate", gemId },
+  });
+  if (error) throw error;
+  if (!data || typeof data.previewPhotoPath !== "string") {
+    throw new Error("The server did not return a blurred photo preview.");
+  }
+  return data.previewPhotoPath;
+}
+
+export async function getGemPreviewUrls(
+  gemIds: string[],
+  coords: Coordinates | null
+): Promise<Record<string, string>> {
+  if (gemIds.length === 0) return {};
+  const { supabase } = await getAuthenticatedUser();
+  const { data, error } = await supabase.functions.invoke("gem-previews", {
+    body: {
+      action: "signed-urls",
+      gemIds,
+      latitude: coords?.latitude ?? null,
+      longitude: coords?.longitude ?? null,
+    },
+  });
+  if (error) throw error;
+  if (!data || typeof data.previewUrls !== "object" || data.previewUrls === null) {
+    throw new Error("The server did not return blurred photo previews.");
+  }
+  const previewUrls: Record<string, string> = {};
+  for (const [gemId, url] of Object.entries(data.previewUrls)) {
+    if (typeof url !== "string") {
+      throw new Error("The server returned an invalid blurred photo preview.");
+    }
+    previewUrls[gemId] = url;
+  }
+  return previewUrls;
+}
+
+export async function removeGemPreviewFromSupabase(
+  gemId: string,
+  previewPhotoPath: string
+): Promise<void> {
+  const { supabase } = await getAuthenticatedUser();
+  const { error } = await supabase.functions.invoke("gem-previews", {
+    body: { action: "remove", gemId, previewPhotoPath },
+  });
+  if (error) throw error;
 }
 
 export async function removeGemPhotoFromSupabase(path: string): Promise<void> {

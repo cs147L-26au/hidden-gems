@@ -7,7 +7,12 @@ import type { Coordinates, Gem } from "@/data/types";
 import { useAuth } from "@/context/AuthContext";
 import { currentMediaUri } from "@/lib/gemMedia";
 import { errorMessage, mapVisibleGem } from "@/lib/gemAccess";
-import { getAuthenticatedUser, getGemPhotoUrl } from "@/lib/supabase";
+import {
+  generateGemPreview,
+  getAuthenticatedUser,
+  getGemPhotoUrl,
+  getGemPreviewUrls,
+} from "@/lib/supabase";
 import { useLocation } from "@/hooks/useLocation";
 import { isWithinCollectRadius } from "@/lib/distance";
 
@@ -41,6 +46,7 @@ function withCurrentPhoto(gem: Gem): Gem {
   return {
     ...gem,
     photoUrl: currentMediaUri(gem.photoUrl),
+    previewPhotoUrl: currentMediaUri(gem.previewPhotoUrl),
     voiceMemo: gem.voiceMemo && {
       ...gem.voiceMemo,
       uri: currentMediaUri(gem.voiceMemo.uri) ?? gem.voiceMemo.uri,
@@ -119,23 +125,52 @@ export function GemsProvider({ children }: { children: ReactNode }) {
 
       const rows = data ?? [];
       const photoPaths = new Map<string, string>();
+      const previewPaths = new Map<string, string>();
       const photoAccessibleIds = rows
         .filter((row) => row.is_owner || row.is_collected)
         .map((row) => row.id);
       if (photoAccessibleIds.length > 0) {
         const { data: photoRows, error: photoError } = await supabase
           .from("gems")
-          .select("id, photo_path")
+          .select("id, photo_path, preview_photo_path")
           .in("id", photoAccessibleIds);
         if (photoError) throw photoError;
         for (const photo of photoRows ?? []) {
           if (photo.photo_path) photoPaths.set(photo.id, photo.photo_path);
+          if (photo.preview_photo_path) previewPaths.set(photo.id, photo.preview_photo_path);
+        }
+      }
+
+      let previewIssue: string | null = null;
+      const missingOwnedPreviews = rows.filter(
+        (row) => row.is_owner && photoPaths.has(row.id) && !previewPaths.has(row.id)
+      );
+      for (const row of missingOwnedPreviews) {
+        try {
+          previewPaths.set(row.id, await generateGemPreview(row.id));
+        } catch (error) {
+          if (!previewIssue) {
+            previewIssue = errorMessage(error);
+          }
         }
       }
 
       const photos = await Promise.all(
         [...photoPaths].map(async ([id, path]) => [id, await getGemPhotoUrl(path)] as const)
       );
+      const previewUrls = new Map<string, string>();
+      for (let index = 0; index < rows.length; index += 50) {
+        try {
+          const urls = await getGemPreviewUrls(
+            rows.slice(index, index + 50).map((row) => row.id),
+            requestCoords
+          );
+          for (const [id, url] of Object.entries(urls)) previewUrls.set(id, url);
+        } catch (error) {
+          if (!previewIssue) previewIssue = errorMessage(error);
+          break;
+        }
+      }
       if (
         requestId !== remoteRequestRef.current ||
         !sameCoordinates(requestCoords, coordsRef.current)
@@ -146,9 +181,19 @@ export function GemsProvider({ children }: { children: ReactNode }) {
       setRemoteGems(
         uniqueGemsById(
           rows.map((row) =>
-            mapVisibleGem(row, userId, photoPaths.get(row.id), photoUrls.get(row.id))
+            mapVisibleGem(
+              row,
+              userId,
+              photoPaths.get(row.id),
+              photoUrls.get(row.id),
+              previewPaths.get(row.id),
+              previewUrls.get(row.id)
+            )
           )
         )
+      );
+      setRemoteReadError(
+        previewIssue ? `Some blurred photo previews could not be prepared or loaded: ${previewIssue}` : null
       );
     } catch (error) {
       if (
