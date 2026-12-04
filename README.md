@@ -165,7 +165,7 @@ Apply
 [`supabase/migrations/20261203170000_profile_avatars.sql`](./supabase/migrations/20261203170000_profile_avatars.sql)
 after the earlier migrations. It creates a public `profile-avatars` bucket with
 owner-only uploads/deletes and updates `get_visible_gems` to return avatar paths.
-Profile photos are optional and publicly viewable.
+Profile photos are required to finish account creation and are publicly viewable.
 
 Then apply
 [`supabase/migrations/20261203182000_scope_gem_photo_restrictive_policies.sql`](./supabase/migrations/20261203182000_scope_gem_photo_restrictive_policies.sql).

@@ -32,7 +32,8 @@ type AuthMode = "create" | "login";
 
 export default function AuthScreen() {
   const insets = useSafeAreaInsets();
-  const { session, profile, profileLoading, profileError, refreshProfile } = useAuth();
+  const { session, profile, profileLoading, profileError, refreshProfile } =
+    useAuth();
   const [mode, setMode] = useState<AuthMode>("create");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
@@ -42,7 +43,10 @@ export default function AuthScreen() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const currentProfile = profile?.id === session?.user.id ? profile : null;
   const completingProfile =
-    !!session && !session.user.is_anonymous && !currentProfile && !profileLoading;
+    !!session &&
+    !session.user.is_anonymous &&
+    !currentProfile &&
+    !profileLoading;
 
   useEffect(() => {
     if (session?.user.email && !email) setEmail(session.user.email);
@@ -61,35 +65,44 @@ export default function AuthScreen() {
     }
   };
 
-  const persistProfile = async (userId: string): Promise<string | null> => {
-    const existingAvatarPath = currentProfile?.avatar_path ?? null;
-    await saveProfileForCurrentUser(userId, username.trim(), existingAvatarPath);
-    if (!avatarUri) return null;
-
-    let uploadedPath: string;
-    try {
-      uploadedPath = await uploadProfileAvatarToSupabase(avatarUri, userId);
-    } catch (error) {
-      return `Your account and username were saved, but the profile photo upload failed: ${
-        error instanceof Error ? error.message : String(error)
-      }. Check that the profile-avatar Storage migration is applied.`;
+  const persistProfile = async (userId: string): Promise<void> => {
+    let uploadedPath: string | undefined;
+    let avatarPath = currentProfile?.avatar_path ?? null;
+    if (avatarUri) {
+      try {
+        uploadedPath = await uploadProfileAvatarToSupabase(avatarUri, userId);
+        avatarPath = uploadedPath;
+      } catch (error) {
+        throw new Error(
+          `The required profile photo could not be uploaded: ${
+            error instanceof Error ? error.message : String(error)
+          }. Check the profile-avatar Storage policies.`,
+        );
+      }
     }
 
+    if (!avatarPath)
+      throw new Error("Choose a profile photo to create your account.");
     try {
-      await saveProfileForCurrentUser(userId, username.trim(), uploadedPath);
-      return null;
+      await saveProfileForCurrentUser(userId, username.trim(), avatarPath);
     } catch (error) {
       let cleanupMessage = "";
-      try {
-        await removeProfileAvatarFromSupabase(uploadedPath);
-      } catch (cleanupError) {
-        cleanupMessage = ` The uploaded file could not be cleaned up: ${
-          cleanupError instanceof Error ? cleanupError.message : String(cleanupError)
-        }`;
+      if (uploadedPath) {
+        try {
+          await removeProfileAvatarFromSupabase(uploadedPath);
+        } catch (cleanupError) {
+          cleanupMessage = ` The uploaded file could not be cleaned up: ${
+            cleanupError instanceof Error
+              ? cleanupError.message
+              : String(cleanupError)
+          }`;
+        }
       }
-      return `Your photo uploaded, but its path could not be saved to your profile: ${
-        error instanceof Error ? error.message : String(error)
-      }. Check that the profile policies are applied.${cleanupMessage}`;
+      throw new Error(
+        `Your profile photo uploaded, but its path could not be saved to your profile: ${
+          error instanceof Error ? error.message : String(error)
+        }. Check that the profile policies are applied.${cleanupMessage}`,
+      );
     }
   };
 
@@ -104,6 +117,10 @@ export default function AuthScreen() {
       setErrorMessage("Usernames can be at most 32 characters.");
       return;
     }
+    if (!avatarUri && !currentProfile?.avatar_path) {
+      setErrorMessage("Add a profile photo to continue.");
+      return;
+    }
     if (!completingProfile && (!cleanEmail || !password)) {
       setErrorMessage("Enter an email and password.");
       return;
@@ -115,46 +132,54 @@ export default function AuthScreen() {
 
     setBusy(true);
     setErrorMessage(null);
-    let avatarWarning: string | null = null;
     try {
       const supabase = createPublishingSupabaseClient();
-      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      const { data: sessionData, error: sessionError } =
+        await supabase.auth.getSession();
       if (sessionError) throw sessionError;
 
       let userId: string;
       if (sessionData.session?.user.is_anonymous) {
         userId = sessionData.session.user.id;
-        avatarWarning = await persistProfile(userId);
-        const { error: emailError } = await supabase.auth.updateUser({ email: cleanEmail });
+        await persistProfile(userId);
+        const { error: emailError } = await supabase.auth.updateUser({
+          email: cleanEmail,
+        });
         if (emailError) throw emailError;
-        const { data: refreshed, error: refreshError } = await supabase.auth.refreshSession();
+        const { data: refreshed, error: refreshError } =
+          await supabase.auth.refreshSession();
         if (refreshError) throw refreshError;
         if (!refreshed.session || refreshed.session.user.is_anonymous) {
           throw new Error(
-            "Supabase did not finish linking this email. Enable manual identity linking and turn off email confirmation, then retry."
+            "Supabase did not finish linking this email. Enable manual identity linking and turn off email confirmation, then retry.",
           );
         }
-        const { error: passwordError } = await supabase.auth.updateUser({ password });
+        const { error: passwordError } = await supabase.auth.updateUser({
+          password,
+        });
         if (passwordError) throw passwordError;
-        const { error: finalRefreshError } = await supabase.auth.refreshSession();
+        const { error: finalRefreshError } =
+          await supabase.auth.refreshSession();
         if (finalRefreshError) throw finalRefreshError;
       } else if (sessionData.session) {
         userId = sessionData.session.user.id;
-        avatarWarning = await persistProfile(userId);
+        await persistProfile(userId);
       } else {
-        const { data, error } = await supabase.auth.signUp({ email: cleanEmail, password });
+        const { data, error } = await supabase.auth.signUp({
+          email: cleanEmail,
+          password,
+        });
         if (error) throw error;
         if (!data.user || !data.session) {
           throw new Error(
-            "Supabase did not start a session. Turn off email confirmation in your Supabase Auth settings, then try again."
+            "Supabase did not start a session. Turn off email confirmation in your Supabase Auth settings, then try again.",
           );
         }
         userId = data.user.id;
-        avatarWarning = await persistProfile(userId);
+        await persistProfile(userId);
       }
 
       await refreshProfile(userId);
-      if (avatarWarning) Alert.alert("Account saved", avatarWarning);
       router.replace("/");
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : String(error));
@@ -174,31 +199,42 @@ export default function AuthScreen() {
     setErrorMessage(null);
     try {
       const supabase = createPublishingSupabaseClient();
-      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      const { data: sessionData, error: sessionError } =
+        await supabase.auth.getSession();
       if (sessionError) throw sessionError;
 
       if (sessionData.session?.user.is_anonymous) {
-        const continueWithExistingAccount = await new Promise<boolean>((resolve) => {
-          Alert.alert(
-            "Leave this guest account?",
-            "Signing into another account will not transfer gems from this guest account. To keep them, create an account instead.",
-            [
-              { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
-              {
-                text: "Sign in",
-                style: "destructive",
-                onPress: () => resolve(true),
-              },
-            ],
-            { cancelable: false }
-          );
-        });
+        const continueWithExistingAccount = await new Promise<boolean>(
+          (resolve) => {
+            Alert.alert(
+              "Leave this guest account?",
+              "Signing into another account will not transfer gems from this guest account. To keep them, create an account instead.",
+              [
+                {
+                  text: "Cancel",
+                  style: "cancel",
+                  onPress: () => resolve(false),
+                },
+                {
+                  text: "Sign in",
+                  style: "destructive",
+                  onPress: () => resolve(true),
+                },
+              ],
+              { cancelable: false },
+            );
+          },
+        );
         if (!continueWithExistingAccount) return;
       }
 
-      const { data, error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password,
+      });
       if (error) throw error;
-      if (!data.user) throw new Error("Supabase did not return a signed-in user.");
+      if (!data.user)
+        throw new Error("Supabase did not return a signed-in user.");
       await refreshProfile(data.user.id);
       router.replace("/");
     } catch (error) {
@@ -219,7 +255,8 @@ export default function AuthScreen() {
       <View style={[styles.center, { paddingTop: insets.top }]}>
         <Text style={styles.title}>Connect Supabase</Text>
         <Text style={styles.body}>
-          Add the Supabase URL and publishable key to the app configuration before creating an account.
+          Add the Supabase URL and publishable key to the app configuration
+          before creating an account.
         </Text>
       </View>
     );
@@ -231,7 +268,10 @@ export default function AuthScreen() {
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingTop: insets.top + 28, paddingBottom: insets.bottom + 32 }]}
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: insets.top + 28, paddingBottom: insets.bottom + 32 },
+        ]}
         keyboardShouldPersistTaps="handled"
       >
         <Text style={styles.brand}>Hidden Gems</Text>
@@ -240,36 +280,34 @@ export default function AuthScreen() {
         </Text>
         <Text style={styles.body}>
           {mode === "create"
-            ? "Choose a username and optional profile photo, then add your email and password."
+            ? "Choose a username and profile photo, then add your email and password."
             : "Sign in with your email and password."}
         </Text>
 
         {mode === "create" ? (
           <>
             <View style={styles.avatarSection}>
-              {avatarSource ? (
-                <Image source={avatarSource} style={styles.avatar} />
-              ) : (
-                <View style={[styles.avatar, styles.avatarPlaceholder]}>
-                  <Text style={styles.avatarInitial}>?</Text>
-                </View>
-              )}
               <Pressable
-                style={styles.photoButton}
+                style={({ pressed }) => [pressed && styles.pressed]}
                 onPress={() => void chooseAvatar()}
                 disabled={busy}
                 accessibilityRole="button"
+                accessibilityLabel={avatarSource ? "Change profile photo" : "Add profile photo"}
+                accessibilityHint="Opens your photo library"
               >
-                <Text style={styles.photoButtonText}>
-                  {avatarSource ? "Change profile photo" : "Add profile photo (optional)"}
-                </Text>
+                {avatarSource ? (
+                  <Image source={avatarSource} style={styles.avatar} />
+                ) : (
+                  <View style={[styles.avatar, styles.avatarPlaceholder]}>
+                    <Text style={styles.avatarInitial}>?</Text>
+                  </View>
+                )}
               </Pressable>
               {avatarSource && avatarUri && (
                 <Pressable onPress={() => setAvatarUri(null)} disabled={busy}>
                   <Text style={styles.removePhoto}>Remove selected photo</Text>
                 </Pressable>
               )}
-              <Text style={styles.photoNote}>Your profile photo is public and may appear on your gems.</Text>
             </View>
 
             <Text style={styles.label}>Username</Text>
@@ -323,7 +361,9 @@ export default function AuthScreen() {
 
         {!!profileError && (
           <View style={styles.errorBox}>
-            <Text style={styles.errorText}>Couldn&apos;t load your profile: {profileError}</Text>
+            <Text style={styles.errorText}>
+              Couldn&apos;t load your profile: {profileError}
+            </Text>
             <Pressable onPress={() => void refreshProfile()} disabled={busy}>
               <Text style={styles.retryText}>Try again</Text>
             </Pressable>
@@ -340,7 +380,9 @@ export default function AuthScreen() {
           onPress={() => void (mode === "create" ? createAccount() : signIn())}
           disabled={busy || (profileLoading && !!session)}
           accessibilityRole="button"
-          accessibilityState={{ disabled: busy || (profileLoading && !!session) }}
+          accessibilityState={{
+            disabled: busy || (profileLoading && !!session),
+          }}
         >
           {busy ? (
             <ActivityIndicator color="#ffffff" />
@@ -359,12 +401,14 @@ export default function AuthScreen() {
           style={styles.modeToggle}
           onPress={() => {
             setErrorMessage(null);
-            setMode((current) => current === "create" ? "login" : "create");
+            setMode((current) => (current === "create" ? "login" : "create"));
           }}
           disabled={busy}
         >
           <Text style={styles.modeText}>
-            {mode === "create" ? "Already have an account? Log in" : "New here? Create an account"}
+            {mode === "create"
+              ? "Already have an account? Log in"
+              : "New here? Create an account"}
           </Text>
         </Pressable>
       </ScrollView>
@@ -429,14 +473,7 @@ const styles = StyleSheet.create({
     fontSize: 32,
     fontWeight: "800",
   },
-  photoButton: {
-    minHeight: 40,
-    justifyContent: "center",
-    paddingHorizontal: 12,
-  },
-  photoButtonText: { color: "#E4D2FF", fontSize: 15, fontWeight: "700" },
   removePhoto: { color: "#FFB4AB", fontSize: 13 },
-  photoNote: { color: colors.lavender, fontSize: 12, textAlign: "center" },
   label: {
     marginTop: 4,
     color: "#E2E0EE",

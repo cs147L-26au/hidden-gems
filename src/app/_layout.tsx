@@ -22,15 +22,15 @@ function AppNavigation() {
     profile?.id === session.user.id;
   const resolvingAuth =
     loading || (!!session && !session.user.is_anonymous && profileLoading);
+  const isAuthRoute = segments[0] === "auth";
 
   useEffect(() => {
     if (resolvingAuth) return;
-    const isAuthRoute = segments[0] === "auth";
     if (authenticated && isAuthRoute) router.replace("/");
     else if (!authenticated && !isAuthRoute) router.replace("/auth");
   }, [authenticated, resolvingAuth, router, segments]);
 
-  if (resolvingAuth) {
+  if (resolvingAuth || (!authenticated && !isAuthRoute)) {
     return (
       <View style={styles.loading}>
         <ActivityIndicator color="#CBA3FF" size="large" />

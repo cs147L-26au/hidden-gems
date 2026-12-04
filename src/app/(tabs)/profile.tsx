@@ -3,7 +3,6 @@ import { useState } from "react";
 import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { TagChips } from "@/components/gem/TagChips";
 import { GemStateIcon } from "@/components/icons/GemStateIcon";
 import { useAuth } from "@/context/AuthContext";
 import { useGems } from "@/context/GemsContext";
@@ -20,17 +19,6 @@ import {
   uploadProfileAvatarToSupabase,
 } from "@/lib/supabase";
 import { colors } from "@/theme/colors";
-
-const TOP_TAG_COUNT = 3;
-
-/** The tags used most across these lists, most common first. */
-function topTags(tagLists: string[][]): string[] {
-  const counts = new Map<string, number>();
-  for (const tag of tagLists.flat()) counts.set(tag, (counts.get(tag) ?? 0) + 1);
-  return Array.from(counts.keys())
-    .sort((a, b) => counts.get(b)! - counts.get(a)!)
-    .slice(0, TOP_TAG_COUNT);
-}
 
 function Stat({ value, label, onPress }: { value: number; label: string; onPress: () => void }) {
   return (
@@ -65,7 +53,6 @@ export default function ProfileScreen() {
     ).length,
     0
   );
-  const tags = topTags(myGems.map((gem) => gem.tags));
   const avatarUrl = getProfileAvatarUrl(profile?.avatar_path);
 
   const changeProfilePhoto = async () => {
@@ -138,25 +125,23 @@ export default function ProfileScreen() {
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <View style={[styles.header, { paddingTop: insets.top + 20 }]}>
-        {avatarUrl ? (
-          <Image source={{ uri: avatarUrl }} style={styles.avatar} accessibilityLabel="Your avatar" />
-        ) : (
-          <View style={[styles.avatar, styles.avatarPlaceholder]}>
-            <Text style={styles.avatarInitial}>{profile?.username?.slice(0, 1).toUpperCase() ?? "?"}</Text>
-          </View>
-        )}
         <Pressable
-          style={({ pressed }) => [styles.photoButton, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.avatar, pressed && styles.pressed]}
           onPress={() => void changeProfilePhoto()}
           disabled={photoBusy}
           accessibilityRole="button"
+          accessibilityLabel={avatarUrl ? "Change profile photo" : "Add profile photo"}
+          accessibilityHint="Opens your photo library"
         >
-          {photoBusy ? (
-            <ActivityIndicator color={colors.lavender} />
+          {avatarUrl ? (
+            <Image source={{ uri: avatarUrl }} style={styles.avatarImage} />
           ) : (
-            <Text style={styles.photoButtonText}>
-              {avatarUrl ? "Change profile photo" : "Add profile photo"}
-            </Text>
+            <Text style={styles.avatarInitial}>{profile?.username?.slice(0, 1).toUpperCase() ?? "?"}</Text>
+          )}
+          {photoBusy && (
+            <View style={styles.avatarOverlay}>
+              <ActivityIndicator color={colors.lavender} />
+            </View>
           )}
         </Pressable>
         <Text style={styles.name} accessibilityRole="header">
@@ -164,7 +149,11 @@ export default function ProfileScreen() {
         </Text>
         {!!session?.user.email && <Text style={styles.email}>{session.user.email}</Text>}
         <Pressable
-          style={({ pressed }) => [styles.signOutButton, pressed && styles.pressed]}
+          style={({ pressed }) => [
+            styles.signOutButton,
+            { top: insets.top + 8 },
+            pressed && styles.pressed,
+          ]}
           onPress={() => void signOut()}
           accessibilityRole="button"
         >
@@ -178,17 +167,8 @@ export default function ProfileScreen() {
       </View>
 
       <View style={styles.sections}>
-        {tags.length > 0 && (
-          <>
-            <Text style={styles.sectionTitle} accessibilityRole="header">
-              Your tags
-            </Text>
-            <TagChips tags={tags} tone="light" />
-          </>
-        )}
-
         <Text style={styles.sectionTitle} accessibilityRole="header">
-          Your gems
+          Gallery
         </Text>
         {myGems.length === 0 ? (
           <>
@@ -239,6 +219,7 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
   header: {
+    position: "relative",
     alignItems: "center",
     gap: 10,
     paddingHorizontal: 16,
@@ -254,27 +235,24 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: colors.purple,
     backgroundColor: colors.navyRaised,
-  },
-  avatarPlaceholder: {
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden",
+  },
+  avatarImage: {
+    width: "100%",
+    height: "100%",
+  },
+  avatarOverlay: {
+    ...StyleSheet.absoluteFill,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(23, 22, 31, 0.55)",
   },
   avatarInitial: {
     color: colors.lavender,
     fontSize: 32,
     fontWeight: "800",
-  },
-  photoButton: {
-    minHeight: 36,
-    justifyContent: "center",
-    paddingHorizontal: 14,
-    borderRadius: 18,
-    backgroundColor: colors.navyRaised,
-  },
-  photoButtonText: {
-    color: colors.lavender,
-    fontSize: 13,
-    fontWeight: "700",
   },
   name: {
     color: "#ffffff",
@@ -286,6 +264,8 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   signOutButton: {
+    position: "absolute",
+    right: 16,
     minHeight: 40,
     justifyContent: "center",
     paddingHorizontal: 16,
