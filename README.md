@@ -146,6 +146,12 @@ It adds profile access policies and changes `get_visible_gems` to return the
 author's profile username. The app creates a profile for its current user when
 they publish their first remote gem.
 
+Apply
+[`supabase/migrations/20261203163000_link_auth_profiles_and_gems.sql`](./supabase/migrations/20261203163000_link_auth_profiles_and_gems.sql)
+to add the Auth-to-profile and profile-to-gem foreign keys. They are added as
+`NOT VALID` so older rows without profiles don't block the migration; new writes
+are still checked. Backfill old profiles and gems, then validate the constraints.
+
 ## Reference
 
 - [Expo CLI launch targets](https://docs.expo.dev/more/expo-cli/)

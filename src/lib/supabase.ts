@@ -187,7 +187,11 @@ export async function getOrCreateProfile(defaultUsername: string) {
 
   const { data: profile, error: profileInsertError } = await supabase
     .from("profiles")
-    .insert({ id: userId, username: defaultUsername })
+    .insert({
+      id: userId,
+      username: defaultUsername,
+      created_at: new Date().toISOString(),
+    })
     .select("id, username, avatar_path, created_at")
     .single();
 
