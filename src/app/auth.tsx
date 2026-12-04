@@ -16,6 +16,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAuth } from "@/context/AuthContext";
+import { errorMessage as formatErrorMessage } from "@/lib/gemAccess";
 import { HAS_IMAGE_PICKER } from "@/lib/nativeFeatures";
 import { pickPhoto } from "@/lib/pickPhoto";
 import {
@@ -61,7 +62,7 @@ export default function AuthScreen() {
       const uri = await pickPhoto();
       if (uri) setAvatarUri(uri);
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : String(error));
+      setErrorMessage(formatErrorMessage(error));
     }
   };
 
@@ -74,9 +75,7 @@ export default function AuthScreen() {
         avatarPath = uploadedPath;
       } catch (error) {
         throw new Error(
-          `The required profile photo could not be uploaded: ${
-            error instanceof Error ? error.message : String(error)
-          }. Check the profile-avatar Storage policies.`,
+          `The required profile photo could not be uploaded: ${formatErrorMessage(error)}. Check the profile-avatar Storage policies.`,
         );
       }
     }
@@ -91,17 +90,11 @@ export default function AuthScreen() {
         try {
           await removeProfileAvatarFromSupabase(uploadedPath);
         } catch (cleanupError) {
-          cleanupMessage = ` The uploaded file could not be cleaned up: ${
-            cleanupError instanceof Error
-              ? cleanupError.message
-              : String(cleanupError)
-          }`;
+          cleanupMessage = ` The uploaded file could not be cleaned up: ${formatErrorMessage(cleanupError)}`;
         }
       }
       throw new Error(
-        `Your profile photo uploaded, but its path could not be saved to your profile: ${
-          error instanceof Error ? error.message : String(error)
-        }. Check that the profile policies are applied.${cleanupMessage}`,
+        `Your profile photo uploaded, but its path could not be saved to your profile: ${formatErrorMessage(error)}. Review the profile policies and database error details.${cleanupMessage}`,
       );
     }
   };
@@ -182,7 +175,7 @@ export default function AuthScreen() {
       await refreshProfile(userId);
       router.replace("/");
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : String(error));
+      setErrorMessage(formatErrorMessage(error));
     } finally {
       setBusy(false);
     }
@@ -238,7 +231,7 @@ export default function AuthScreen() {
       await refreshProfile(data.user.id);
       router.replace("/");
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : String(error));
+      setErrorMessage(formatErrorMessage(error));
     } finally {
       setBusy(false);
     }

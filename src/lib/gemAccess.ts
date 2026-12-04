@@ -1,4 +1,4 @@
-import type { Coordinates, Gem } from "@/data/types";
+import type { Coordinates, Gem, VoiceMemo } from "@/data/types";
 import { isOwnGem } from "@/lib/currentUser";
 import {
   getAuthenticatedUser,
@@ -12,7 +12,8 @@ export function mapVisibleGem(
   photoPath?: string,
   photoUrl?: string,
   previewPhotoPath?: string,
-  previewPhotoUrl?: string
+  previewPhotoUrl?: string,
+  voiceMemo?: VoiceMemo
 ): Gem {
   const isOwner = row.is_owner || row.author_id === userId;
 
@@ -38,6 +39,9 @@ export function mapVisibleGem(
     previewPhotoPath,
     previewPhotoUrl,
     description: row.description,
+    song: row.song ?? undefined,
+    supabaseSongSynced: row.song !== null,
+    voiceMemo,
     tags: row.tags,
     createdAt: row.created_at,
     replies: [],
@@ -79,13 +83,15 @@ export async function collectSupabaseGem(
 
 export function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "message" in error &&
-    typeof error.message === "string"
-  ) {
-    return error.message;
+  if (typeof error === "object" && error !== null) {
+    const record = error as Record<string, unknown>;
+    const fields = ["message", "details", "hint", "code"] as const;
+    const parts = fields.flatMap((field) =>
+      typeof record[field] === "string"
+        ? [field === "code" ? `(${record[field]})` : record[field] as string]
+        : []
+    );
+    if (parts.length > 0) return parts.join(" — ");
   }
   return String(error);
 }
