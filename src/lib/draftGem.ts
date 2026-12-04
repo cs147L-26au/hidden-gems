@@ -37,27 +37,23 @@ export function draftHasChanges(draft: AddGemDraft, gem: Gem): boolean {
 export function gemFromDraft(
   draft: AddGemDraft,
   coords: Coordinates,
-  metadata: Pick<Gem, "id" | "createdAt" | "replies"> &
-    Partial<Pick<Gem, "photoUrl" | "photoPath" | "voiceMemo" | "source" | "supabaseAccess" | "ownerId">>
+  { id, photoUrl, voiceMemo, createdAt, replies }: Pick<Gem, "id" | "photoUrl" | "voiceMemo" | "createdAt" | "replies">
 ): Gem {
   return {
-    id: metadata.id,
-    ownerId: metadata.ownerId ?? CURRENT_USER.id,
+    id,
+    ownerId: CURRENT_USER.id,
     ownerName: CURRENT_USER.name,
     ownerAvatarUrl: CURRENT_USER.avatarUrl,
     title: draft.title.trim(),
     coords,
     locationLabel: draft.locationLabel.trim(),
     address: draft.address ?? undefined,
-    photoUrl: metadata.photoUrl,
-    photoPath: metadata.photoPath,
+    photoUrl,
     description: draft.description.trim(),
     song: draft.song ?? undefined,
-    voiceMemo: metadata.voiceMemo,
+    voiceMemo,
     tags: draft.tags,
-    createdAt: metadata.createdAt,
-    replies: metadata.replies,
-    source: metadata.source,
-    supabaseAccess: metadata.supabaseAccess,
+    createdAt,
+    replies,
   };
 }

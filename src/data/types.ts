@@ -49,8 +49,6 @@ export interface Gem {
   address?: string;
   /** Optional; blurred until the gem is collected. */
   photoUrl?: string;
-  /** Private Supabase Storage object path for remote gem photos. */
-  photoPath?: string;
   /** Hidden until the gem is collected. */
   description: string;
   /** Optional; hidden until the gem is collected. */

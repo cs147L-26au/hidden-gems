@@ -6,7 +6,7 @@ import { SEED_GEMS } from "@/data/seedGems";
 import type { Coordinates, Gem } from "@/data/types";
 import { currentMediaUri } from "@/lib/gemMedia";
 import { errorMessage, mapVisibleGem } from "@/lib/gemAccess";
-import { getGemPhotoUrl, getOrCreateAnonymousUser } from "@/lib/supabase";
+import { getOrCreateAnonymousUser } from "@/lib/supabase";
 import { useLocation } from "@/hooks/useLocation";
 import { isWithinCollectRadius } from "@/lib/distance";
 
@@ -65,8 +65,8 @@ function sameCoordinates(a: Coordinates | null, b: Coordinates | null): boolean 
 /**
  * Every gem on the map, the Chest, and the gem screen comes from here, so
  * posting, editing or deleting one shows up everywhere right away. Local
- * changes and device-only media are persisted; Supabase rows are refreshed
- * against the current location.
+ * changes are persisted on the device; Supabase rows are ephemeral and
+ * refreshed against the current location.
  */
 export function GemsProvider({ children }: { children: ReactNode }) {
   const { coords } = useLocation();
@@ -109,37 +109,7 @@ export function GemsProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      const rows = data ?? [];
-      const photoPaths = new Map<string, string>();
-      const photoAccessibleIds = rows
-        .filter((row) => row.is_owner || row.is_collected)
-        .map((row) => row.id);
-      if (photoAccessibleIds.length > 0) {
-        const { data: photoRows, error: photoError } = await supabase
-          .from("gems")
-          .select("id, photo_path")
-          .in("id", photoAccessibleIds);
-        if (photoError) throw photoError;
-        for (const photo of photoRows ?? []) {
-          if (photo.photo_path) photoPaths.set(photo.id, photo.photo_path);
-        }
-      }
-
-      const photos = await Promise.all(
-        [...photoPaths].map(async ([id, path]) => [id, await getGemPhotoUrl(path)] as const)
-      );
-      if (
-        requestId !== remoteRequestRef.current ||
-        !sameCoordinates(requestCoords, coordsRef.current)
-      ) {
-        return;
-      }
-      const photoUrls = new Map(photos);
-      setRemoteGems(
-        rows.map((row) =>
-          mapVisibleGem(row, userId, photoPaths.get(row.id), photoUrls.get(row.id))
-        )
-      );
+      setRemoteGems((data ?? []).map((row) => mapVisibleGem(row, userId)));
     } catch (error) {
       if (
         requestId === remoteRequestRef.current &&
@@ -241,43 +211,25 @@ export function GemsProvider({ children }: { children: ReactNode }) {
     savedRef.current = next;
     setSaved(next);
     await persistSaved(next);
-    if (gem.source === "supabase") {
-      setRemoteGems((previous) => [gem, ...previous.filter((other) => other.id !== gem.id)]);
-    }
   }, [persistSaved, waitForLoad]);
 
   const updateGem = useCallback(
-    (gem: Gem) => {
-      if (gem.source === "supabase") {
-        setRemoteGems((previous) =>
-          previous.map((other) => (other.id === gem.id ? gem : other))
-        );
-        if (savedRef.current.created.some((other) => other.id === gem.id)) {
-          change((prev) => ({
-            ...prev,
-            created: prev.created.map((other) => (other.id === gem.id ? gem : other)),
-          }));
-        }
-        return;
-      }
+    (gem: Gem) =>
       change((prev) =>
         isSample(gem.id)
           ? { ...prev, sampleChanges: { ...prev.sampleChanges, [gem.id]: gem } }
           : { ...prev, created: prev.created.map((other) => (other.id === gem.id ? gem : other)) }
-      );
-    },
+      ),
     [change]
   );
 
   const deleteGem = useCallback(
-    (id: string) => {
-      setRemoteGems((previous) => previous.filter((gem) => gem.id !== id));
+    (id: string) =>
       change((prev) =>
         isSample(id)
           ? { ...prev, sampleChanges: { ...prev.sampleChanges, [id]: null } }
           : { ...prev, created: prev.created.filter((gem) => gem.id !== id) }
-      );
-    },
+      ),
     [change]
   );
 
@@ -285,7 +237,7 @@ export function GemsProvider({ children }: { children: ReactNode }) {
     const samples = SEED_GEMS.map((gem) =>
       gem.id in saved.sampleChanges ? saved.sampleChanges[gem.id] : gem
     ).filter((gem): gem is Gem => !!gem);
-    const remoteIds = new Set(remoteGems.map((gem) => gem.id));
+    const localIds = new Set([...saved.created, ...samples].map((gem) => gem.id));
     const accessibleRemoteGems = remoteGems.filter((gem) => {
       const access = gem.supabaseAccess;
       return (
@@ -294,15 +246,9 @@ export function GemsProvider({ children }: { children: ReactNode }) {
         (!!coords && isWithinCollectRadius(coords, gem.coords))
       );
     });
-    const mergedRemoteGems = accessibleRemoteGems.map((gem) => {
-      const cached = saved.created.find((other) => other.id === gem.id);
-      return cached
-        ? { ...cached, ...gem, song: cached.song, voiceMemo: cached.voiceMemo, replies: cached.replies }
-        : gem;
-    });
     return [
-      ...saved.created.filter((gem) => !remoteIds.has(gem.id)),
-      ...mergedRemoteGems,
+      ...saved.created,
+      ...accessibleRemoteGems.filter((gem) => !localIds.has(gem.id)),
       ...samples,
     ];
   }, [saved, remoteGems, coords]);

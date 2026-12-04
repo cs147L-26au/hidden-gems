@@ -10,14 +10,10 @@ import { useLocation } from "@/hooks/useLocation";
 import { collectSupabaseGem, errorMessage, isGemCollected, isGemOwner } from "@/lib/gemAccess";
 import { CURRENT_USER, isOwnReply } from "@/lib/currentUser";
 import { deleteGemMedia, saveGemMedia } from "@/lib/gemMedia";
-import {
-  deleteSupabaseGemRow,
-  removeGemPhotoFromSupabase,
-} from "@/lib/supabase";
 
 export default function GemDetailRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { getGem, updateGem, deleteGem, markRemoteGemCollected, refreshRemoteGems } = useGems();
+  const { getGem, updateGem, deleteGem, markRemoteGemCollected } = useGems();
   // Keeps a just-deleted gem on screen while it closes, instead of "Gem not found."
   const [deleted, setDeleted] = useState<Gem | null>(null);
   const gem = getGem(id) ?? deleted;
@@ -66,7 +62,6 @@ export default function GemDetailRoute() {
         }
         markRemoteGemCollected(gem.id);
         unlock(gem.id);
-        void refreshRemoteGems();
       })
       .catch((error: unknown) => {
         Alert.alert("Couldn't collect gem", errorMessage(error));
@@ -79,30 +74,16 @@ export default function GemDetailRoute() {
       {
         text: "Delete",
         style: "destructive",
-        onPress: () => void (async () => {
-          try {
-            if (gem.source === "supabase") await deleteSupabaseGemRow(gem.id);
-            setDeleted(gem);
-            deleteGem(gem.id);
-
-            let cleanupWarning: string | null = null;
-            if (gem.source === "supabase" && gem.photoPath) {
-              try {
-                await removeGemPhotoFromSupabase(gem.photoPath);
-              } catch (error) {
-                cleanupWarning = `The gem was deleted, but its photo couldn't be removed: ${errorMessage(error)}`;
-              }
-            } else {
-              deleteGemMedia(gem.photoUrl);
-            }
-            deleteGemMedia(gem.voiceMemo?.uri);
-            gem.replies.forEach((reply) => deleteGemMedia(reply.photoUrl));
-            exit();
-            if (cleanupWarning) Alert.alert("Gem deleted", cleanupWarning);
-          } catch (error) {
-            Alert.alert("Couldn't delete gem", errorMessage(error));
-          }
-        })(),
+        onPress: () => {
+          setDeleted(gem);
+          deleteGem(gem.id);
+          deleteGemMedia(gem.photoUrl);
+          deleteGemMedia(gem.voiceMemo?.uri);
+          gem.replies.forEach((reply) => {
+            deleteGemMedia(reply.photoUrl);
+          });
+          exit();
+        },
       },
     ]);
   };
@@ -112,7 +93,7 @@ export default function GemDetailRoute() {
       key={gem.id}
       gem={gem}
       isOwner={isOwner}
-      canManage={isOwner}
+      canManage={gem.source !== "supabase" && isOwner}
       collected={collected}
       locationStatus={status}
       userCoords={coords}
