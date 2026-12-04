@@ -21,11 +21,11 @@ export interface Notification {
  * notifications. Newest first. Only titles are used, so a locked gem's place
  * name and description never show up here.
  */
-export function buildNotifications(gems: Gem[]): Notification[] {
+export function buildNotifications(gems: Gem[], userId?: string, username?: string): Notification[] {
   const items = gems.flatMap((gem): Notification[] => {
     if (isGemOwner(gem)) {
       return gem.replies
-        .filter((reply) => !isOwnReply(reply))
+        .filter((reply) => !isOwnReply(reply, userId, username))
         .map((reply) => ({
           id: `reply:${gem.id}:${reply.id}`,
           type: "reply",

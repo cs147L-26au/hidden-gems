@@ -218,7 +218,7 @@ export default function MapScreen() {
         {remoteReadError && (
           <View style={styles.statusBanner} accessibilityRole="alert">
             <Text style={styles.statusText} maxFontSizeMultiplier={MAP_CHROME_MAX_SCALE}>
-              Couldn’t refresh Supabase gems: {remoteReadError}
+              Supabase gems or photos couldn’t load: {remoteReadError}
             </Text>
           </View>
         )}

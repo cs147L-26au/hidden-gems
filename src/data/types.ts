@@ -51,6 +51,10 @@ export interface Gem {
   photoUrl?: string;
   /** Private Supabase Storage object path for remote gem photos. */
   photoPath?: string;
+  /** Private, pre-blurred preview path. Only owners and collectors can read this value. */
+  previewPhotoPath?: string;
+  /** Short-lived signed URL for the pre-blurred preview. */
+  previewPhotoUrl?: string;
   /** Hidden until the gem is collected. */
   description: string;
   /** Optional; hidden until the gem is collected. */

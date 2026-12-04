@@ -53,6 +53,9 @@ export function GemCard({ gem, distanceMeters, onPress, highlighted = false, foo
   const own = isGemOwner(gem);
   const collected = !own && isGemCollected(gem, isUnlocked);
   const revealed = own || collected;
+  const photoUrl = revealed
+    ? gem.photoUrl ?? gem.previewPhotoUrl
+    : gem.previewPhotoUrl ?? (gem.source === "supabase" ? undefined : gem.photoUrl);
 
   return (
     <View style={[styles.card, highlighted && styles.cardHighlighted]}>
@@ -85,11 +88,11 @@ export function GemCard({ gem, distanceMeters, onPress, highlighted = false, foo
             <TagChips tags={gem.tags} tone="light" compact maxFontSizeMultiplier={CARD_MAX_SCALE} />
           </View>
           <View style={styles.photoColumn}>
-            {gem.photoUrl ? (
+            {photoUrl ? (
               <Image
-                source={{ uri: gem.photoUrl }}
+                source={{ uri: photoUrl }}
                 style={styles.thumbnail}
-                blurRadius={revealed ? 0 : 18}
+                blurRadius={revealed || gem.previewPhotoUrl ? 0 : 18}
                 accessibilityLabel={revealed ? `Photo of ${gem.locationLabel}` : "Blurred photo"}
               />
             ) : (

@@ -29,7 +29,7 @@ import { GEM_PURPLE } from "@/components/icons/GemStateIcon";
 import { LABEL_MAX, locationStepBlocker, stepHref, useAddGemDraft } from "@/context/AddGemDraftContext";
 import type { Coordinates } from "@/data/types";
 import { useLocation } from "@/hooks/useLocation";
-import { formatCoords, lookUpAddress } from "@/lib/address";
+import { lookUpAddress } from "@/lib/address";
 import { distanceMeters } from "@/lib/distance";
 import { draftHasChanges } from "@/lib/draftGem";
 import { LIGHT_MAP_STYLE } from "@/lib/lightMapStyle";
@@ -188,7 +188,7 @@ function LocationStep() {
   let addressText: string;
   if (lookingUp || moving) addressText = "Looking up address…";
   else if (draft.address) addressText = draft.address;
-  else addressText = "No street address here. We'll save the coordinates.";
+  else addressText = "No street address found for this location.";
 
   return (
     <KeyboardAvoidingView
@@ -238,12 +238,11 @@ function LocationStep() {
       </View>
 
       <View style={styles.panel}>
-        <View style={styles.readout} accessible accessibilityLabel={`Address: ${addressText}. Coordinates: ${spot ? formatCoords(spot) : "none"}`}>
+        <View style={styles.readout} accessible accessibilityLabel={`Address: ${addressText}`}>
           <View style={styles.readoutText}>
             <Text style={styles.address} numberOfLines={2}>
               {addressText}
             </Text>
-            <Text style={styles.coords}>{spot ? formatCoords(spot) : "—"}</Text>
           </View>
           {(lookingUp || moving) && <ActivityIndicator color="#CBA3FF" />}
         </View>
@@ -256,7 +255,7 @@ function LocationStep() {
           <DarkTextInput
             value={draft.locationLabel}
             onChangeText={(locationLabel) => update({ locationLabel })}
-            placeholder="e.g. Lake Arrowhead, Main Street, or My Secret Spot"
+            placeholder="e.g. My Secret Getaway"
             maxLength={LABEL_MAX}
             returnKeyType="done"
             autoCapitalize="sentences"
@@ -355,10 +354,5 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "700",
     lineHeight: 21,
-  },
-  coords: {
-    color: "#A9A5C9",
-    fontSize: 14,
-    fontVariant: ["tabular-nums"],
   },
 });

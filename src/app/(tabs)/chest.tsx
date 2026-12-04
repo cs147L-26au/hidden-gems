@@ -4,23 +4,25 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { GemCard } from "@/components/gem/GemCard";
 import { MapIcon } from "@/components/icons/NavIcons";
+import { useAuth } from "@/context/AuthContext";
 import { useGems } from "@/context/GemsContext";
 import { useMapControls } from "@/context/MapControlsContext";
 import { useUnlockedGems } from "@/context/UnlockedGemsContext";
 import type { Gem } from "@/data/types";
 import { useLocation } from "@/hooks/useLocation";
-import { isGemCollected, isGemOwner } from "@/lib/gemAccess";
+import { isGemCollected, isGemOwnedBy, isGemOwner } from "@/lib/gemAccess";
 import { distanceMeters } from "@/lib/distance";
 import { colors } from "@/theme/colors";
 
 export default function ChestScreen() {
   const insets = useSafeAreaInsets();
   const { coords } = useLocation();
+  const { session } = useAuth();
   const { unlockedIds } = useUnlockedGems();
   const { requestFocus } = useMapControls();
   const { gems, getGem } = useGems();
 
-  const myGems = gems.filter(isGemOwner);
+  const myGems = gems.filter((gem) => isGemOwnedBy(gem, session?.user.id));
   // Most recently collected first; the persisted Set keeps insertion order.
   const locallyCollected = Array.from(unlockedIds ?? [])
     .reverse()

@@ -67,10 +67,18 @@ export default function TabsLayout() {
           children ? (
             <Text
               numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.75}
+              textBreakStrategy="simple"
               maxFontSizeMultiplier={1.3}
-              style={{ color, fontSize: 11, fontWeight: "600", marginTop: 2, paddingHorizontal: 2 }}
+              style={{
+                color,
+                height: 14,
+                lineHeight: 14,
+                fontSize: 10,
+                fontWeight: "600",
+                textAlign: "center",
+                includeFontPadding: false,
+                marginTop: 4,
+              }}
             >
               {children}
             </Text>
@@ -115,15 +123,24 @@ export default function TabsLayout() {
               style={{
                 width: 48,
                 height: 30,
-                borderRadius: 10,
                 alignItems: "center",
                 justifyContent: "center",
-                backgroundColor: ADD_PURPLE,
-                borderWidth: 1.5,
-                borderColor: "#E9C6FF",
               }}
             >
-              <AddIcon color="#ffffff" size={20} strokeWidth={3} />
+              <View
+                style={{
+                  width: 48,
+                  height: 24,
+                  borderRadius: 10,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: ADD_PURPLE,
+                  borderWidth: 1.5,
+                  borderColor: "#E9C6FF",
+                }}
+              >
+                <AddIcon color="#ffffff" size={18} strokeWidth={3} />
+              </View>
             </View>
           ),
         }}

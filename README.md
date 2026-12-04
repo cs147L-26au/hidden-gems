@@ -134,10 +134,94 @@ Apply [`supabase/migrations/20261203160000_remote_gem_edits_and_photos.sql`](./s
 in the Supabase SQL Editor before testing remote edits or photo uploads. It creates
 a private `gem-photos` bucket and owner/collector access policies for gems and
 photos. The app uploads each photo under the current user's folder; only the gem
-owner or a user who collected it can get a signed photo URL. The existing
-`get_visible_gems` and `collect_gem` functions must use `SECURITY DEFINER` so
-they can apply their server-side location rules despite direct table reads being
-limited to owners and collectors.
+owner or a user who collected it can get a signed original-photo URL. The
+`get_visible_gems` and `collect_gem` functions use `SECURITY DEFINER` to enforce
+map visibility and collection rules while direct table reads remain limited to
+owners and collectors.
+
+After creating `public.profiles` with `id`, `username`, `avatar_path`, and
+`created_at`, apply
+[`supabase/migrations/20261203162000_profiles_for_gem_authors.sql`](./supabase/migrations/20261203162000_profiles_for_gem_authors.sql).
+It adds profile access policies and changes `get_visible_gems` to return the
+author's profile username. Account creation adds or updates the profile row
+using the Auth user's UUID.
+
+Apply
+[`supabase/migrations/20261203163000_link_auth_profiles_and_gems.sql`](./supabase/migrations/20261203163000_link_auth_profiles_and_gems.sql)
+to add the Auth-to-profile and profile-to-gem foreign keys. They are added as
+`NOT VALID` so older rows without profiles don't block the migration; new writes
+are still checked. Backfill old profiles and gems, then validate the constraints.
+
+Apply
+[`supabase/migrations/20261204025000_enforce_unique_gem_ids.sql`](./supabase/migrations/20261204025000_enforce_unique_gem_ids.sql)
+to ensure `gems.id` is non-null and unique. It stops with a clear error if
+existing rows have duplicate or null IDs.
+
+Apply
+[`supabase/migrations/20261204051000_global_gem_map_visibility.sql`](./supabase/migrations/20261204051000_global_gem_map_visibility.sql)
+to show all gems on every signed-in user's map and feed. Exact locations are
+visible globally; descriptions remain hidden and original photos remain private
+until the viewer owns or collects the gem. Collection still requires being
+within the existing proximity radius.
+
+## Private blurred previews for locked gems
+
+Apply
+[`supabase/migrations/20261204033000_private_gem_previews.sql`](./supabase/migrations/20261204033000_private_gem_previews.sql)
+in the Supabase SQL Editor. It adds `gems.preview_photo_path` and creates a
+private `gem-previews` bucket with no client read policy.
+
+In Supabase Dashboard → Edge Functions → Secrets, set
+`GEM_PREVIEW_SERVICE_ROLE_KEY` to the project's service-role key. Keep this key
+server-side; never add it to an `EXPO_PUBLIC_` variable or the app. Link this
+repository to your Supabase project with the Supabase CLI, then deploy:
+
+```sh
+supabase functions deploy gem-previews
+```
+
+Keep JWT verification enabled for the function. The app generates a strongly
+blurred JPEG preview on upload and photo replacement. Existing gems without a
+preview are generated when their owner opens the updated app. The preview
+function checks visibility through `get_visible_gems` before issuing a short-lived
+signed preview URL. Original photos remain in the private `gem-photos` bucket
+and readable only by their owner or a user who collected the gem. Preview
+generation accepts photos up to 15 MB and 24 megapixels.
+For gems inserted directly in Supabase, store the original photo under
+`<author UUID>/<gem UUID>/<filename>` in `gem-photos`; the owner must open the
+updated app once to generate the private preview.
+
+## Email/password accounts and profile photos
+
+Keep `profiles` limited to the Auth user ID, username, avatar Storage path, and
+creation time. Supabase Auth stores email addresses and passwords; do not add
+email or password columns to `profiles`. The app upgrades an existing anonymous
+session in place when its user creates an account, preserving that user's ID and
+gems. Signing into a different existing account does not transfer guest-owned
+gems.
+
+Apply
+[`supabase/migrations/20261203170000_profile_avatars.sql`](./supabase/migrations/20261203170000_profile_avatars.sql)
+after the earlier migrations. It creates a public `profile-avatars` bucket with
+owner-only uploads/deletes and updates `get_visible_gems` to return avatar paths.
+Profile photos are required to finish account creation and are publicly viewable.
+
+Then apply
+[`supabase/migrations/20261203182000_scope_gem_photo_restrictive_policies.sql`](./supabase/migrations/20261203182000_scope_gem_photo_restrictive_policies.sql).
+It scopes the existing restrictive gem-photo Storage policies to the `gem-photos`
+bucket so they don't block uploads to other buckets such as `profile-avatars`.
+
+If profile inserts or updates are rejected by row-level security, apply
+[`supabase/migrations/20261203181000_profiles_auth_policies.sql`](./supabase/migrations/20261203181000_profiles_auth_policies.sql)
+to reapply the policies that allow authenticated users to create and edit only
+their own profile.
+
+In Supabase Auth, enable the Email provider and turn off email confirmation for
+this first version of the app. Also enable manual identity linking so existing
+anonymous users can attach an email while keeping their Auth UUID. The signup
+flow expects an immediate Auth session. The app requires a signed-in
+email/password account before opening the main screens; new users can create an
+account or existing users can log in.
 
 ## Reference
 
