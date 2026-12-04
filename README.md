@@ -128,6 +128,17 @@ npx expo-doctor@latest
 
 Keep passwords, signing files, and server-side keys out of the repository.
 
+## Supabase gem edits and photos
+
+Apply [`supabase/migrations/20261203160000_remote_gem_edits_and_photos.sql`](./supabase/migrations/20261203160000_remote_gem_edits_and_photos.sql)
+in the Supabase SQL Editor before testing remote edits or photo uploads. It creates
+a private `gem-photos` bucket and owner/collector access policies for gems and
+photos. The app uploads each photo under the current user's folder; only the gem
+owner or a user who collected it can get a signed photo URL. The existing
+`get_visible_gems` and `collect_gem` functions must use `SECURITY DEFINER` so
+they can apply their server-side location rules despite direct table reads being
+limited to owners and collectors.
+
 ## Reference
 
 - [Expo CLI launch targets](https://docs.expo.dev/more/expo-cli/)

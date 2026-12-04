@@ -1,6 +1,9 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { File } from "expo-file-system";
 import { createClient } from "@supabase/supabase-js";
 import type { SupabaseClient } from "@supabase/supabase-js";
+
+export const GEM_PHOTOS_BUCKET = "gem-photos";
 
 type GemRow = {
   id: string;
@@ -34,6 +37,20 @@ type GemInsert = {
   author_id: string;
   created_at?: string;
 };
+
+export type GemUpdate = Partial<
+  Pick<
+    GemInsert,
+    | "title"
+    | "description"
+    | "location_label"
+    | "latitude"
+    | "longitude"
+    | "address"
+    | "tags"
+    | "photo_path"
+  >
+>;
 
 interface Database {
   public: {
@@ -130,4 +147,63 @@ export async function getOrCreateAnonymousUser() {
   if (!data.user || !data.session) throw new Error("Supabase did not return an anonymous session.");
 
   return { supabase, userId: data.user.id };
+}
+
+export async function uploadGemPhotoToSupabase(uri: string, gemId: string): Promise<string> {
+  const { supabase, userId } = await getOrCreateAnonymousUser();
+  const localFile = new File(uri);
+  const sourceName = uri.split(/[?#]/, 1)[0].split("/").pop() ?? "";
+  const extension = /\.([a-z0-9]+)$/i.exec(sourceName)?.[1]?.toLowerCase() ?? "jpg";
+  const contentType = extension === "jpg" ? "image/jpeg" : `image/${extension}`;
+  const path = `${userId}/${gemId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${extension}`;
+  const { error } = await supabase.storage
+    .from(GEM_PHOTOS_BUCKET)
+    .upload(path, await localFile.arrayBuffer(), { contentType, upsert: false });
+
+  if (error) throw error;
+  return path;
+}
+
+export async function getGemPhotoUrl(path: string): Promise<string> {
+  const { supabase } = await getOrCreateAnonymousUser();
+  const { data, error } = await supabase.storage
+    .from(GEM_PHOTOS_BUCKET)
+    .createSignedUrl(path, 60 * 60 * 24);
+
+  if (error) throw error;
+  return data.signedUrl;
+}
+
+export async function removeGemPhotoFromSupabase(path: string): Promise<void> {
+  const { supabase } = await getOrCreateAnonymousUser();
+  const { error } = await supabase.storage.from(GEM_PHOTOS_BUCKET).remove([path]);
+  if (error) throw error;
+}
+
+export async function updateSupabaseGemRow(id: string, values: GemUpdate): Promise<void> {
+  const { supabase, userId } = await getOrCreateAnonymousUser();
+  const { data, error } = await supabase
+    .from("gems")
+    .update(values)
+    .eq("id", id)
+    .eq("author_id", userId)
+    .select("id")
+    .maybeSingle();
+
+  if (error) throw error;
+  if (!data) throw new Error("Gem wasn't updated. Confirm that you own it and try again.");
+}
+
+export async function deleteSupabaseGemRow(id: string): Promise<void> {
+  const { supabase, userId } = await getOrCreateAnonymousUser();
+  const { data, error } = await supabase
+    .from("gems")
+    .delete()
+    .eq("id", id)
+    .eq("author_id", userId)
+    .select("id")
+    .maybeSingle();
+
+  if (error) throw error;
+  if (!data) throw new Error("Gem wasn't deleted. Confirm that you own it and try again.");
 }
