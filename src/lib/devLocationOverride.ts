@@ -12,13 +12,13 @@ import type { Coordinates } from "@/data/types";
  */
 export const DEV_LOCATION_OVERRIDE_ENABLED = false;
 
-/** Exactly at the Hoover Tower gem in seedGems.ts: inside the unlock radius. */
+/** Hoover Tower test location: useful when testing a gem nearby. */
 export const DEV_LOCATION_OVERRIDE_NEAR: Coordinates = {
   latitude: 37.4275,
   longitude: -122.1697,
 };
 
-/** Stanford Stadium: over a km from every seed gem, stays locked. */
+/** Stanford Stadium test location: over a km from Hoover Tower. */
 export const DEV_LOCATION_OVERRIDE_FAR: Coordinates = {
   latitude: 37.4347,
   longitude: -122.161,

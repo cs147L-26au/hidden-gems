@@ -134,10 +134,10 @@ Apply [`supabase/migrations/20261203160000_remote_gem_edits_and_photos.sql`](./s
 in the Supabase SQL Editor before testing remote edits or photo uploads. It creates
 a private `gem-photos` bucket and owner/collector access policies for gems and
 photos. The app uploads each photo under the current user's folder; only the gem
-owner or a user who collected it can get a signed photo URL. The existing
-`get_visible_gems` and `collect_gem` functions must use `SECURITY DEFINER` so
-they can apply their server-side location rules despite direct table reads being
-limited to owners and collectors.
+owner or a user who collected it can get a signed original-photo URL. The
+`get_visible_gems` and `collect_gem` functions use `SECURITY DEFINER` to enforce
+map visibility and collection rules while direct table reads remain limited to
+owners and collectors.
 
 After creating `public.profiles` with `id`, `username`, `avatar_path`, and
 `created_at`, apply
@@ -156,6 +156,13 @@ Apply
 [`supabase/migrations/20261204025000_enforce_unique_gem_ids.sql`](./supabase/migrations/20261204025000_enforce_unique_gem_ids.sql)
 to ensure `gems.id` is non-null and unique. It stops with a clear error if
 existing rows have duplicate or null IDs.
+
+Apply
+[`supabase/migrations/20261204051000_global_gem_map_visibility.sql`](./supabase/migrations/20261204051000_global_gem_map_visibility.sql)
+to show all gems on every signed-in user's map and feed. Exact locations are
+visible globally; descriptions remain hidden and original photos remain private
+until the viewer owns or collects the gem. Collection still requires being
+within the existing proximity radius.
 
 ## Private blurred previews for locked gems
 

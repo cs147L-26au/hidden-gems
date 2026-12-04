@@ -25,8 +25,8 @@ interface FocusRequest {
 interface MapControlsContextValue {
   /**
    * "Show collected gems": everything already in the Chest — friends' gems
-   * you've collected and your own posts. Off by default, so the map and
-   * slider lead with gems still waiting to be found.
+   * you've collected and your own posts. On by default so the map and slider
+   * show all gems; turn it off to focus on gems still waiting to be found.
    */
   showCollected: boolean;
   setShowCollected: (value: boolean) => void;
@@ -44,7 +44,7 @@ interface MapControlsContextValue {
 const MapControlsContext = createContext<MapControlsContextValue | null>(null);
 
 export function MapControlsProvider({ children }: { children: ReactNode }) {
-  const [showCollected, setShowCollected] = useState(false);
+  const [showCollected, setShowCollected] = useState(true);
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
 
   const requestFocus = useCallback((gemId: string) => {

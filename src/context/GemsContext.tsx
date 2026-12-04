@@ -2,7 +2,6 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import { SEED_GEMS } from "@/data/seedGems";
 import type { Coordinates, Gem } from "@/data/types";
 import { useAuth } from "@/context/AuthContext";
 import { currentMediaUri } from "@/lib/gemMedia";
@@ -14,21 +13,15 @@ import {
   getGemPreviewUrls,
 } from "@/lib/supabase";
 import { useLocation } from "@/hooks/useLocation";
-import { isWithinCollectRadius } from "@/lib/distance";
 
 const STORAGE_KEY = "hidden-gems:created-gems";
-const SAMPLE_CHANGES_KEY = "hidden-gems:sample-gem-changes";
-
-/** Sample gems are part of the code, so edits are saved separately. null means deleted. */
-type SampleChanges = Record<string, Gem | null>;
 
 interface SavedGems {
   created: Gem[];
-  sampleChanges: SampleChanges;
 }
 
 interface GemsContextValue {
-  /** Locally saved gems, currently accessible Supabase gems, then sample gems. */
+  /** Locally saved gems and currently accessible Supabase gems. */
   gems: Gem[];
   getGem: (id: string) => Gem | undefined;
   addGem: (gem: Gem) => Promise<void>;
@@ -58,8 +51,6 @@ function withCurrentPhoto(gem: Gem): Gem {
   };
 }
 
-const isSample = (id: string) => SEED_GEMS.some((gem) => gem.id === id);
-
 function sameCoordinates(a: Coordinates | null, b: Coordinates | null): boolean {
   return a === b || (
     a !== null &&
@@ -84,7 +75,7 @@ function uniqueGemsById(gems: Gem[]): Gem[] {
 export function GemsProvider({ children }: { children: ReactNode }) {
   const { coords } = useLocation();
   const { session, profile } = useAuth();
-  const [saved, setSaved] = useState<SavedGems>({ created: [], sampleChanges: {} });
+  const [saved, setSaved] = useState<SavedGems>({ created: [] });
   const [remoteGems, setRemoteGems] = useState<Gem[]>([]);
   const [remoteSnapshotUserId, setRemoteSnapshotUserId] = useState<string | null>(null);
   const [remoteReadError, setRemoteReadError] = useState<string | null>(null);
@@ -142,7 +133,6 @@ export function GemsProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      let previewIssue: string | null = null;
       const missingOwnedPreviews = rows.filter(
         (row) => row.is_owner && photoPaths.has(row.id) && !previewPaths.has(row.id)
       );
@@ -150,9 +140,7 @@ export function GemsProvider({ children }: { children: ReactNode }) {
         try {
           previewPaths.set(row.id, await generateGemPreview(row.id));
         } catch (error) {
-          if (!previewIssue) {
-            previewIssue = errorMessage(error);
-          }
+          console.warn(`Couldn't prepare a preview for gem ${row.id}`, error);
         }
       }
 
@@ -168,7 +156,7 @@ export function GemsProvider({ children }: { children: ReactNode }) {
           );
           for (const [id, url] of Object.entries(urls)) previewUrls.set(id, url);
         } catch (error) {
-          if (!previewIssue) previewIssue = errorMessage(error);
+          console.warn("Couldn't load blurred gem photo previews", error);
           break;
         }
       }
@@ -194,9 +182,7 @@ export function GemsProvider({ children }: { children: ReactNode }) {
         )
       );
       setRemoteSnapshotUserId(userId);
-      setRemoteReadError(
-        previewIssue ? `Some blurred photo previews could not be prepared or loaded: ${previewIssue}` : null
-      );
+      setRemoteReadError(null);
     } catch (error) {
       if (
         requestId === remoteRequestRef.current &&
@@ -249,7 +235,6 @@ export function GemsProvider({ children }: { children: ReactNode }) {
   const persistSaved = useCallback((snapshot: SavedGems) => {
     const write = writeQueueRef.current.then(async () => {
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot.created));
-      await AsyncStorage.setItem(SAMPLE_CHANGES_KEY, JSON.stringify(snapshot.sampleChanges));
     });
     writeQueueRef.current = write.catch(() => undefined);
     return write;
@@ -258,28 +243,18 @@ export function GemsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void (async () => {
       try {
-        const [rawCreated, rawChanges] = await Promise.all([
-          AsyncStorage.getItem(STORAGE_KEY),
-          AsyncStorage.getItem(SAMPLE_CHANGES_KEY),
-        ]);
+        const rawCreated = await AsyncStorage.getItem(STORAGE_KEY);
         const parsedCreated = rawCreated
           ? (JSON.parse(rawCreated) as Gem[]).map(withCurrentPhoto)
           : [];
         const created = uniqueGemsById(parsedCreated);
         if (created.length < parsedCreated.length) changedRef.current = true;
-        const sampleChanges: SampleChanges = {};
-        for (const [id, gem] of Object.entries(rawChanges ? (JSON.parse(rawChanges) as SampleChanges) : {})) {
-          sampleChanges[id] = gem && withCurrentPhoto(gem);
-        }
         // Merge, in case something changed before the saved gems loaded.
         const mergedCreated = uniqueGemsById([...created, ...savedRef.current.created]);
         if (mergedCreated.length < created.length + savedRef.current.created.length) {
           changedRef.current = true;
         }
-        const merged: SavedGems = {
-          created: mergedCreated,
-          sampleChanges: { ...sampleChanges, ...savedRef.current.sampleChanges },
-        };
+        const merged: SavedGems = { created: mergedCreated };
         savedRef.current = merged;
         setSaved(merged);
       } catch {
@@ -336,11 +311,10 @@ export function GemsProvider({ children }: { children: ReactNode }) {
         }
         return;
       }
-      change((prev) =>
-        isSample(gem.id)
-          ? { ...prev, sampleChanges: { ...prev.sampleChanges, [gem.id]: gem } }
-          : { ...prev, created: prev.created.map((other) => (other.id === gem.id ? gem : other)) }
-      );
+      change((prev) => ({
+        ...prev,
+        created: prev.created.map((other) => (other.id === gem.id ? gem : other)),
+      }));
     },
     [change]
   );
@@ -349,29 +323,17 @@ export function GemsProvider({ children }: { children: ReactNode }) {
     (id: string) => {
       remoteRequestRef.current++;
       setRemoteGems((previous) => previous.filter((gem) => gem.id !== id));
-      change((prev) =>
-        isSample(id)
-          ? { ...prev, sampleChanges: { ...prev.sampleChanges, [id]: null } }
-          : { ...prev, created: prev.created.filter((gem) => gem.id !== id) }
-      );
+      change((prev) => ({
+        ...prev,
+        created: prev.created.filter((gem) => gem.id !== id),
+      }));
     },
     [change]
   );
 
   const gems = useMemo(() => {
-    const samples = SEED_GEMS.map((gem) =>
-      gem.id in saved.sampleChanges ? saved.sampleChanges[gem.id] : gem
-    ).filter((gem): gem is Gem => !!gem);
     const remoteIds = new Set(remoteGems.map((gem) => gem.id));
-    const accessibleRemoteGems = remoteGems.filter((gem) => {
-      const access = gem.supabaseAccess;
-      return (
-        access?.isOwner ||
-        access?.isCollected ||
-        (!!coords && isWithinCollectRadius(coords, gem.coords))
-      );
-    });
-    const mergedRemoteGems = uniqueGemsById(accessibleRemoteGems.map((gem) => {
+    const mergedRemoteGems = uniqueGemsById(remoteGems.map((gem) => {
       const cached = saved.created.find((other) => other.id === gem.id);
       return cached
         ? { ...cached, ...gem, song: cached.song, voiceMemo: cached.voiceMemo, replies: cached.replies }
@@ -387,17 +349,8 @@ export function GemsProvider({ children }: { children: ReactNode }) {
           )
       )
     );
-    const knownIds = new Set([
-      ...savedOnlyGems.map((gem) => gem.id),
-      ...mergedRemoteGems.map((gem) => gem.id),
-    ]);
-    const uniqueSamples = uniqueGemsById(samples.filter((gem) => !knownIds.has(gem.id)));
-    return [
-      ...savedOnlyGems,
-      ...mergedRemoteGems,
-      ...uniqueSamples,
-    ];
-  }, [saved, remoteGems, remoteSnapshotUserId, coords, session?.user.id]);
+    return [...savedOnlyGems, ...mergedRemoteGems];
+  }, [saved, remoteGems, remoteSnapshotUserId, session?.user.id]);
   const getGem = useCallback((id: string) => gems.find((gem) => gem.id === id), [gems]);
 
   const value = useMemo(

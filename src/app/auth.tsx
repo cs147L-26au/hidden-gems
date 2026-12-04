@@ -280,8 +280,8 @@ export default function AuthScreen() {
           resizeMode="contain"
           accessibilityLabel="Hidden Gems"
         />
-        <Text style={[styles.title, mode === "create" && styles.createTitle]}>
-          {mode === "create" ? "Create your account" : "Welcome back"}
+        <Text style={[styles.title, mode === "create" ? styles.createTitle : styles.loginTitle]}>
+          {mode === "create" ? "Create your account" : "Welcome back!"}
         </Text>
         {mode === "create" ? (
           <>
@@ -446,6 +446,9 @@ const styles = StyleSheet.create({
     fontWeight: "800",
   },
   createTitle: {
+    textAlign: "center",
+  },
+  loginTitle: {
     textAlign: "center",
   },
   body: {
