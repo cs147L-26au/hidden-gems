@@ -50,6 +50,7 @@ function AppNavigation() {
     <>
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="friends" />
         <Stack.Screen name="gem/[id]" />
         {/* No swipe back, which would skip the "Discard changes?" check. */}
         <Stack.Screen name="edit/[id]" options={{ gestureEnabled: false }} />

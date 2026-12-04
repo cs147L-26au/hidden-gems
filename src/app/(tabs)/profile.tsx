@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -7,8 +7,7 @@ import { GemStateIcon } from "@/components/icons/GemStateIcon";
 import { useAuth } from "@/context/AuthContext";
 import { useGems } from "@/context/GemsContext";
 import { useUnlockedGems } from "@/context/UnlockedGemsContext";
-import { isOwnReply } from "@/lib/currentUser";
-import { isGemCollected, isGemOwnedBy, isGemOwner } from "@/lib/gemAccess";
+import { errorMessage, isGemCollected, isGemOwnedBy, isGemOwner } from "@/lib/gemAccess";
 import { HAS_IMAGE_PICKER } from "@/lib/nativeFeatures";
 import { pickPhoto } from "@/lib/pickPhoto";
 import {
@@ -20,16 +19,16 @@ import {
 } from "@/lib/supabase";
 import { colors } from "@/theme/colors";
 
-function Stat({ value, label, onPress }: { value: number; label: string; onPress: () => void }) {
+function Stat({ value, label, onPress }: { value: number | null; label: string; onPress: () => void }) {
   return (
     <Pressable
       style={({ pressed }) => [styles.stat, pressed && styles.pressed]}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${value} ${label}`}
+      accessibilityLabel={`${value ?? "Unavailable"} ${label}`}
     >
       <Text style={styles.statValue} maxFontSizeMultiplier={1.4}>
-        {value}
+        {value ?? "—"}
       </Text>
       <Text style={styles.statLabel} maxFontSizeMultiplier={1.4}>
         {label}
@@ -44,16 +43,49 @@ export default function ProfileScreen() {
   const { isUnlocked } = useUnlockedGems();
   const { session, profile, refreshProfile } = useAuth();
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [friendsCount, setFriendsCount] = useState<number | null>(null);
+  const [friendsCountLoading, setFriendsCountLoading] = useState(true);
+  const [friendsCountError, setFriendsCountError] = useState<string | null>(null);
 
   const myGems = gems.filter((gem) => isGemOwnedBy(gem, session?.user.id));
   const collectedCount = gems.filter((gem) => !isGemOwner(gem) && isGemCollected(gem, isUnlocked)).length;
-  const replyCount = myGems.reduce(
-    (total, gem) => total + gem.replies.filter(
-      (reply) => !isOwnReply(reply, session?.user.id, profile?.username)
-    ).length,
-    0
-  );
   const avatarUrl = getProfileAvatarUrl(profile?.avatar_path);
+
+  useEffect(() => {
+    let active = true;
+    const userId = session?.user.id;
+    if (!userId) {
+      setFriendsCount(null);
+      setFriendsCountLoading(false);
+      setFriendsCountError("Sign in to load profiles.");
+      return () => {
+        active = false;
+      };
+    }
+
+    setFriendsCountLoading(true);
+    setFriendsCount(null);
+    setFriendsCountError(null);
+    void (async () => {
+      try {
+        const { count, error } = await createPublishingSupabaseClient()
+          .from("profiles")
+          .select("id", { count: "exact", head: true })
+          .neq("id", userId);
+        if (error) throw error;
+        if (count === null) throw new Error("Supabase did not return the profile count.");
+        if (active) setFriendsCount(count);
+      } catch (error) {
+        if (active) setFriendsCountError(errorMessage(error));
+      } finally {
+        if (active) setFriendsCountLoading(false);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [session?.user.id]);
 
   const changeProfilePhoto = async () => {
     if (!HAS_IMAGE_PICKER) {
@@ -162,8 +194,17 @@ export default function ProfileScreen() {
         <View style={styles.stats}>
           <Stat value={myGems.length} label="Posted" onPress={() => router.navigate("/chest")} />
           <Stat value={collectedCount} label="Collected" onPress={() => router.navigate("/chest")} />
-          <Stat value={replyCount} label="Replies" onPress={() => router.navigate("/notifications")} />
+          <Stat
+            value={friendsCountLoading ? null : friendsCount}
+            label="Friends"
+            onPress={() => router.push("/friends")}
+          />
         </View>
+        {!!friendsCountError && (
+          <Text style={styles.friendsCountError} accessibilityRole="alert">
+            Couldn&apos;t load friends: {friendsCountError}
+          </Text>
+        )}
       </View>
 
       <View style={styles.sections}>
@@ -276,6 +317,11 @@ const styles = StyleSheet.create({
     color: "#E4D2FF",
     fontSize: 14,
     fontWeight: "700",
+  },
+  friendsCountError: {
+    alignSelf: "stretch",
+    color: "#FFB4AB",
+    fontSize: 13,
   },
   stats: {
     flexDirection: "row",

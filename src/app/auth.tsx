@@ -274,16 +274,15 @@ export default function AuthScreen() {
         ]}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={styles.brand}>Hidden Gems</Text>
-        <Text style={styles.title}>
+        <Image
+          source={require("../../assets/splash-icon.png")}
+          style={styles.logo}
+          resizeMode="contain"
+          accessibilityLabel="Hidden Gems"
+        />
+        <Text style={[styles.title, mode === "create" && styles.createTitle]}>
           {mode === "create" ? "Create your account" : "Welcome back"}
         </Text>
-        <Text style={styles.body}>
-          {mode === "create"
-            ? "Choose a username and profile photo, then add your email and password."
-            : "Sign in with your email and password."}
-        </Text>
-
         {mode === "create" ? (
           <>
             <View style={styles.avatarSection}>
@@ -303,6 +302,7 @@ export default function AuthScreen() {
                   </View>
                 )}
               </Pressable>
+              <Text style={styles.photoCaption}>Set profile picture</Text>
               {avatarSource && avatarUri && (
                 <Pressable onPress={() => setAvatarUri(null)} disabled={busy}>
                   <Text style={styles.removePhoto}>Remove selected photo</Text>
@@ -431,12 +431,12 @@ const styles = StyleSheet.create({
     backgroundColor: colors.navy,
     gap: 12,
   },
-  brand: {
-    color: colors.lavender,
-    fontSize: 15,
-    fontWeight: "700",
-    letterSpacing: 1,
-    textTransform: "uppercase",
+  logo: {
+    alignSelf: "center",
+    width: 160,
+    height: 130,
+    marginTop: -4,
+    marginBottom: -4,
   },
   title: {
     marginTop: 6,
@@ -444,6 +444,9 @@ const styles = StyleSheet.create({
     fontSize: 30,
     lineHeight: 36,
     fontWeight: "800",
+  },
+  createTitle: {
+    textAlign: "center",
   },
   body: {
     marginBottom: 8,
@@ -472,6 +475,11 @@ const styles = StyleSheet.create({
     color: colors.lavender,
     fontSize: 32,
     fontWeight: "800",
+  },
+  photoCaption: {
+    color: "#D0CDE0",
+    fontSize: 14,
+    textAlign: "center",
   },
   removePhoto: { color: "#FFB4AB", fontSize: 13 },
   label: {
