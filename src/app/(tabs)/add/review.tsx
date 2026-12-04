@@ -15,7 +15,7 @@ import { gemFromDraft } from "@/lib/draftGem";
 import { deleteGemMedia, saveGemMedia } from "@/lib/gemMedia";
 import {
   getGemPhotoUrl,
-  getOrCreateAnonymousUser,
+  getOrCreateProfile,
   IS_SUPABASE_CONFIGURED,
   removeGemPhotoFromSupabase,
   updateSupabaseGemRow,
@@ -88,7 +88,7 @@ export default function AddReviewStep() {
 
   /** Inserts the row, uploads its photo, and returns remote ownership/media metadata. */
   const insertRemoteGem = async (coords: Coordinates) => {
-    const { supabase, userId } = await getOrCreateAnonymousUser();
+    const { supabase, userId, profile } = await getOrCreateProfile(CURRENT_USER.name);
     const { data, error } = await supabase
       .from("gems")
       .insert({
@@ -101,7 +101,6 @@ export default function AddReviewStep() {
         tags: draft.tags,
         photo_path: null,
         author_id: userId,
-        username: CURRENT_USER.name,
       })
       .select("id")
       .single();
@@ -127,6 +126,7 @@ export default function AddReviewStep() {
       return {
         id: data.id,
         userId,
+        username: profile.username,
         photoPath,
         photoUrl: photoPath ? await getGemPhotoUrl(photoPath) : undefined,
       };
@@ -279,7 +279,7 @@ export default function AddReviewStep() {
           }
         }
 
-        gemToSave = gemFromDraft(draft, draft.coords, {
+        const newGem = gemFromDraft(draft, draft.coords, {
           ...media,
           ...(remoteGem && {
             ownerId: remoteGem.userId,
@@ -292,6 +292,7 @@ export default function AddReviewStep() {
           createdAt: new Date().toISOString(),
           replies: [],
         });
+        gemToSave = remoteGem ? { ...newGem, ownerName: remoteGem.username } : newGem;
         setPendingLocalGem(gemToSave);
       }
 

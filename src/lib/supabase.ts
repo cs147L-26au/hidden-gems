@@ -20,7 +20,15 @@ type GemRow = {
   created_at: string;
 };
 
-export type VisibleGemRow = Omit<GemRow, "photo_path"> & {
+type ProfileRow = {
+  id: string;
+  username: string;
+  avatar_path: string | null;
+  created_at: string;
+};
+
+export type VisibleGemRow = Omit<GemRow, "photo_path" | "username"> & {
+  username: string | null;
   is_owner: boolean;
   is_collected: boolean;
 };
@@ -36,7 +44,7 @@ type GemInsert = {
   tags: string[];
   photo_path: string | null;
   author_id: string;
-  username: string;
+  username?: string | null;
   created_at?: string;
 };
 
@@ -61,6 +69,21 @@ interface Database {
         Row: GemRow;
         Insert: GemInsert;
         Update: Partial<GemInsert>;
+        Relationships: [];
+      };
+      profiles: {
+        Row: ProfileRow;
+        Insert: {
+          id: string;
+          username: string;
+          avatar_path?: string | null;
+          created_at?: string;
+        };
+        Update: Partial<{
+          username: string;
+          avatar_path: string | null;
+          created_at: string;
+        }>;
         Relationships: [];
       };
       gem_collections: {
@@ -149,6 +172,29 @@ export async function getOrCreateAnonymousUser() {
   if (!data.user || !data.session) throw new Error("Supabase did not return an anonymous session.");
 
   return { supabase, userId: data.user.id };
+}
+
+export async function getOrCreateProfile(defaultUsername: string) {
+  const { supabase, userId } = await getOrCreateAnonymousUser();
+  const { data: existingProfile, error: profileReadError } = await supabase
+    .from("profiles")
+    .select("id, username, avatar_path, created_at")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (profileReadError) throw profileReadError;
+  if (existingProfile) return { supabase, userId, profile: existingProfile };
+
+  const { data: profile, error: profileInsertError } = await supabase
+    .from("profiles")
+    .insert({ id: userId, username: defaultUsername })
+    .select("id, username, avatar_path, created_at")
+    .single();
+
+  if (profileInsertError) throw profileInsertError;
+  if (!profile) throw new Error("Supabase did not return the saved profile.");
+
+  return { supabase, userId, profile };
 }
 
 export async function uploadGemPhotoToSupabase(uri: string, gemId: string): Promise<string> {

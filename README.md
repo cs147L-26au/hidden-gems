@@ -139,6 +139,13 @@ owner or a user who collected it can get a signed photo URL. The existing
 they can apply their server-side location rules despite direct table reads being
 limited to owners and collectors.
 
+After creating `public.profiles` with `id`, `username`, `avatar_path`, and
+`created_at`, apply
+[`supabase/migrations/20261203162000_profiles_for_gem_authors.sql`](./supabase/migrations/20261203162000_profiles_for_gem_authors.sql).
+It adds profile access policies and changes `get_visible_gems` to return the
+author's profile username. The app creates a profile for its current user when
+they publish their first remote gem.
+
 ## Reference
 
 - [Expo CLI launch targets](https://docs.expo.dev/more/expo-cli/)
