@@ -46,6 +46,13 @@ export function isGemOwner(gem: Gem): boolean {
     : isOwnGem(gem);
 }
 
+export function isGemOwnedBy(gem: Gem, userId?: string): boolean {
+  return !!userId &&
+    gem.source === "supabase" &&
+    gem.ownerId === userId &&
+    isGemOwner(gem);
+}
+
 export function isGemCollected(gem: Gem, isLocallyUnlocked: (id: string) => boolean): boolean {
   return gem.source === "supabase"
     ? gem.supabaseAccess?.isCollected ?? false

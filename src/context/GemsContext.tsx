@@ -63,6 +63,12 @@ function sameCoordinates(a: Coordinates | null, b: Coordinates | null): boolean 
   );
 }
 
+function uniqueGemsById(gems: Gem[]): Gem[] {
+  const unique = new Map<string, Gem>();
+  for (const gem of gems) unique.set(gem.id, gem);
+  return [...unique.values()];
+}
+
 /**
  * Every gem on the map, the Chest, and the gem screen comes from here, so
  * posting, editing or deleting one shows up everywhere right away. Local
@@ -138,8 +144,10 @@ export function GemsProvider({ children }: { children: ReactNode }) {
       }
       const photoUrls = new Map(photos);
       setRemoteGems(
-        rows.map((row) =>
-          mapVisibleGem(row, userId, photoPaths.get(row.id), photoUrls.get(row.id))
+        uniqueGemsById(
+          rows.map((row) =>
+            mapVisibleGem(row, userId, photoPaths.get(row.id), photoUrls.get(row.id))
+          )
         )
       );
     } catch (error) {
@@ -206,14 +214,22 @@ export function GemsProvider({ children }: { children: ReactNode }) {
           AsyncStorage.getItem(STORAGE_KEY),
           AsyncStorage.getItem(SAMPLE_CHANGES_KEY),
         ]);
-        const created = rawCreated ? (JSON.parse(rawCreated) as Gem[]).map(withCurrentPhoto) : [];
+        const parsedCreated = rawCreated
+          ? (JSON.parse(rawCreated) as Gem[]).map(withCurrentPhoto)
+          : [];
+        const created = uniqueGemsById(parsedCreated);
+        if (created.length < parsedCreated.length) changedRef.current = true;
         const sampleChanges: SampleChanges = {};
         for (const [id, gem] of Object.entries(rawChanges ? (JSON.parse(rawChanges) as SampleChanges) : {})) {
           sampleChanges[id] = gem && withCurrentPhoto(gem);
         }
         // Merge, in case something changed before the saved gems loaded.
+        const mergedCreated = uniqueGemsById([...created, ...savedRef.current.created]);
+        if (mergedCreated.length < created.length + savedRef.current.created.length) {
+          changedRef.current = true;
+        }
         const merged: SavedGems = {
-          created: [...savedRef.current.created, ...created],
+          created: mergedCreated,
           sampleChanges: { ...sampleChanges, ...savedRef.current.sampleChanges },
         };
         savedRef.current = merged;
@@ -306,16 +322,24 @@ export function GemsProvider({ children }: { children: ReactNode }) {
         (!!coords && isWithinCollectRadius(coords, gem.coords))
       );
     });
-    const mergedRemoteGems = accessibleRemoteGems.map((gem) => {
+    const mergedRemoteGems = uniqueGemsById(accessibleRemoteGems.map((gem) => {
       const cached = saved.created.find((other) => other.id === gem.id);
       return cached
         ? { ...cached, ...gem, song: cached.song, voiceMemo: cached.voiceMemo, replies: cached.replies }
         : gem;
-    });
+    }));
+    const savedOnlyGems = uniqueGemsById(
+      saved.created.filter((gem) => !remoteIds.has(gem.id))
+    );
+    const knownIds = new Set([
+      ...savedOnlyGems.map((gem) => gem.id),
+      ...mergedRemoteGems.map((gem) => gem.id),
+    ]);
+    const uniqueSamples = uniqueGemsById(samples.filter((gem) => !knownIds.has(gem.id)));
     return [
-      ...saved.created.filter((gem) => !remoteIds.has(gem.id)),
+      ...savedOnlyGems,
       ...mergedRemoteGems,
-      ...samples,
+      ...uniqueSamples,
     ];
   }, [saved, remoteGems, coords]);
   const getGem = useCallback((id: string) => gems.find((gem) => gem.id === id), [gems]);

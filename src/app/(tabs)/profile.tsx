@@ -8,7 +8,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useGems } from "@/context/GemsContext";
 import { useUnlockedGems } from "@/context/UnlockedGemsContext";
 import { isOwnReply } from "@/lib/currentUser";
-import { isGemCollected, isGemOwner } from "@/lib/gemAccess";
+import { isGemCollected, isGemOwnedBy, isGemOwner } from "@/lib/gemAccess";
 import { HAS_IMAGE_PICKER } from "@/lib/nativeFeatures";
 import { pickPhoto } from "@/lib/pickPhoto";
 import {
@@ -45,7 +45,7 @@ export default function ProfileScreen() {
   const { session, profile, refreshProfile } = useAuth();
   const [photoBusy, setPhotoBusy] = useState(false);
 
-  const myGems = gems.filter(isGemOwner);
+  const myGems = gems.filter((gem) => isGemOwnedBy(gem, session?.user.id));
   const collectedCount = gems.filter((gem) => !isGemOwner(gem) && isGemCollected(gem, isUnlocked)).length;
   const replyCount = myGems.reduce(
     (total, gem) => total + gem.replies.filter(

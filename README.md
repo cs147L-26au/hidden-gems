@@ -152,6 +152,11 @@ to add the Auth-to-profile and profile-to-gem foreign keys. They are added as
 `NOT VALID` so older rows without profiles don't block the migration; new writes
 are still checked. Backfill old profiles and gems, then validate the constraints.
 
+Apply
+[`supabase/migrations/20261204025000_enforce_unique_gem_ids.sql`](./supabase/migrations/20261204025000_enforce_unique_gem_ids.sql)
+to ensure `gems.id` is non-null and unique. It stops with a clear error if
+existing rows have duplicate or null IDs.
+
 ## Email/password accounts and profile photos
 
 Keep `profiles` limited to the Auth user ID, username, avatar Storage path, and

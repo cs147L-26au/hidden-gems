@@ -179,6 +179,12 @@ export function GemPost({
         )}
       </View>
 
+      {revealed &&
+        typeof gem.description === "string" &&
+        gem.description.trim().length > 0 && (
+          <Text style={styles.description}>{gem.description}</Text>
+        )}
+
       <TagChips tags={gem.tags} />
 
       {revealed && gem.song && <SongCard song={gem.song} disabled={preview} />}
