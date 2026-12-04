@@ -329,7 +329,11 @@ export function GemsProvider({ children }: { children: ReactNode }) {
         : gem;
     }));
     const savedOnlyGems = uniqueGemsById(
-      saved.created.filter((gem) => !remoteIds.has(gem.id))
+      saved.created.filter(
+        (gem) =>
+          !remoteIds.has(gem.id) &&
+          (gem.source !== "supabase" || gem.ownerId === session?.user.id)
+      )
     );
     const knownIds = new Set([
       ...savedOnlyGems.map((gem) => gem.id),
@@ -341,7 +345,7 @@ export function GemsProvider({ children }: { children: ReactNode }) {
       ...mergedRemoteGems,
       ...uniqueSamples,
     ];
-  }, [saved, remoteGems, coords]);
+  }, [saved, remoteGems, coords, session?.user.id]);
   const getGem = useCallback((id: string) => gems.find((gem) => gem.id === id), [gems]);
 
   const value = useMemo(
