@@ -16,18 +16,19 @@ import { gemFromDraft } from "@/lib/draftGem";
 import { deleteGemMedia, saveGemMedia } from "@/lib/gemMedia";
 import {
   generateGemPreview,
+  getGemVoiceMemoUrl,
   getGemPhotoUrl,
   getAuthenticatedProfile,
   getProfileAvatarUrl,
   IS_SUPABASE_CONFIGURED,
   removeGemPreviewFromSupabase,
   removeGemPhotoFromSupabase,
+  removeGemVoiceMemoFromSupabase,
   updateSupabaseGemRow,
   uploadGemPhotoToSupabase,
+  uploadGemVoiceMemoToSupabase,
 } from "@/lib/supabase";
 
-const LOCAL_ONLY_MEDIA_MESSAGE =
-  "Your song and voice memo stay on this phone for now.";
 const NOT_CONNECTED_MESSAGE = "The database isn't set up, so this gem is saved on this phone only.";
 const LOCAL_SAVE_RETRY_MESSAGE = "Gem saved to Supabase. Retry saving it on this device.";
 
@@ -66,14 +67,11 @@ export default function AddReviewStep() {
 
   const blocker = locationStepBlocker(draft) ?? detailsStepBlocker(draft);
   // Says where a new post will end up, when that isn't "everywhere".
-  const hasLocalOnlyMedia = !!(draft.song || draft.voiceMemo);
   const storageNote = editing
     ? null
     : !IS_SUPABASE_CONFIGURED
       ? NOT_CONNECTED_MESSAGE
-      : hasLocalOnlyMedia
-        ? LOCAL_ONLY_MEDIA_MESSAGE
-        : null;
+      : null;
 
   const changeMode = (next: PreviewMode) => {
     setMode(next);
@@ -82,10 +80,10 @@ export default function AddReviewStep() {
   };
 
   /** Copies the draft's files somewhere permanent. A failure leaves none behind. */
-  const saveMedia = async (name: string, includePhoto: boolean) => {
-    const photoUrl = includePhoto && draft.photoUri ? await saveGemMedia(draft.photoUri, name) : undefined;
+  const saveMedia = async (name: string, includeLocalMedia: boolean) => {
+    const photoUrl = includeLocalMedia && draft.photoUri ? await saveGemMedia(draft.photoUri, name) : undefined;
     try {
-      const voiceMemo: VoiceMemo | undefined = draft.voiceMemo
+      const voiceMemo: VoiceMemo | undefined = includeLocalMedia && draft.voiceMemo
         ? { ...draft.voiceMemo, uri: await saveGemMedia(draft.voiceMemo.uri, `${name}-memo`) }
         : undefined;
       return { photoUrl, voiceMemo };
@@ -109,6 +107,7 @@ export default function AddReviewStep() {
         address: draft.address,
         tags: draft.tags,
         photo_path: null,
+        song: draft.song ?? null,
         author_id: userId,
       })
       .select("id")
@@ -119,6 +118,8 @@ export default function AddReviewStep() {
 
     let photoPath: string | undefined;
     let previewPhotoPath: string | undefined;
+    let voiceMemoPath: string | undefined;
+    let voiceMemo: VoiceMemo | undefined;
     try {
       if (draft.photoUri) {
         photoPath = await uploadGemPhotoToSupabase(draft.photoUri, data.id);
@@ -133,6 +134,18 @@ export default function AddReviewStep() {
         if (!photoUpdated) throw new Error("The uploaded photo couldn't be attached to its gem.");
         previewPhotoPath = await generateGemPreview(data.id);
       }
+      if (draft.voiceMemo) {
+        voiceMemoPath = await uploadGemVoiceMemoToSupabase(draft.voiceMemo.uri, data.id);
+        await updateSupabaseGemRow(data.id, {
+          voice_memo_path: voiceMemoPath,
+          voice_memo_duration_sec: draft.voiceMemo.durationSec,
+        });
+        voiceMemo = {
+          ...draft.voiceMemo,
+          uri: await getGemVoiceMemoUrl(voiceMemoPath),
+          path: voiceMemoPath,
+        };
+      }
 
       return {
         id: data.id,
@@ -141,6 +154,7 @@ export default function AddReviewStep() {
         photoPath,
         previewPhotoPath,
         photoUrl: photoPath ? await getGemPhotoUrl(photoPath) : undefined,
+        voiceMemo,
       };
     } catch (error) {
       const cleanupErrors: string[] = [];
@@ -156,6 +170,13 @@ export default function AddReviewStep() {
           await removeGemPhotoFromSupabase(photoPath);
         } catch (cleanupError) {
           cleanupErrors.push(`photo cleanup failed: ${describePublishError(cleanupError)}`);
+        }
+      }
+      if (voiceMemoPath) {
+        try {
+          await removeGemVoiceMemoFromSupabase(data.id, voiceMemoPath);
+        } catch (cleanupError) {
+          cleanupErrors.push(`voice memo cleanup failed: ${describePublishError(cleanupError)}`);
         }
       }
       const { error: rowCleanupError } = await supabase
@@ -182,19 +203,30 @@ export default function AddReviewStep() {
       let previewPhotoPath = gem.previewPhotoPath;
       let photoUrl = oldPhoto;
       let uploadedPath: string | undefined;
+      let uploadedVoiceMemoPath: string | undefined;
       let rowUpdated = false;
       const oldMemo = gem.voiceMemo?.uri;
-      const memoChanged = draft.voiceMemo?.uri !== oldMemo;
+      const oldVoiceMemoPath = gem.voiceMemo?.path ?? null;
+      const memoChanged =
+        draft.voiceMemo?.uri !== oldMemo ||
+        (!!draft.voiceMemo && !oldVoiceMemoPath);
+      let voiceMemoPath = oldVoiceMemoPath;
       let voiceMemo = gem.voiceMemo;
 
       try {
         if (memoChanged) {
-          voiceMemo = draft.voiceMemo
-            ? {
-                ...draft.voiceMemo,
-                uri: await saveGemMedia(draft.voiceMemo.uri, `${gem.id}-memo-${Date.now()}`),
-              }
-            : undefined;
+          if (draft.voiceMemo) {
+            uploadedVoiceMemoPath = await uploadGemVoiceMemoToSupabase(draft.voiceMemo.uri, gem.id);
+            voiceMemoPath = uploadedVoiceMemoPath;
+            voiceMemo = {
+              ...draft.voiceMemo,
+              uri: await getGemVoiceMemoUrl(uploadedVoiceMemoPath),
+              path: uploadedVoiceMemoPath,
+            };
+          } else {
+            voiceMemoPath = null;
+            voiceMemo = undefined;
+          }
         }
         if (photoChanged) {
           if (draft.photoUri) {
@@ -219,6 +251,9 @@ export default function AddReviewStep() {
           tags: draft.tags,
           photo_path: photoPath ?? null,
           preview_photo_path: photoChanged ? null : previewPhotoPath ?? null,
+          song: draft.song ?? null,
+          voice_memo_path: voiceMemoPath,
+          voice_memo_duration_sec: voiceMemoPath ? voiceMemo?.durationSec ?? null : null,
         });
         rowUpdated = true;
         if (uploadedPath) {
@@ -240,6 +275,9 @@ export default function AddReviewStep() {
               tags: gem.tags,
               photo_path: gem.photoPath ?? null,
               preview_photo_path: gem.previewPhotoPath ?? null,
+              song: gem.song ?? null,
+              voice_memo_path: oldVoiceMemoPath,
+              voice_memo_duration_sec: oldVoiceMemoPath ? gem.voiceMemo?.durationSec ?? null : null,
             });
             safeToRemoveUploadedPhoto = true;
           } catch (rollbackError) {
@@ -260,6 +298,13 @@ export default function AddReviewStep() {
             cleanupErrors.push(`uploaded photo cleanup failed: ${describePublishError(cleanupError)}`);
           }
         }
+        if (uploadedVoiceMemoPath && safeToRemoveUploadedPhoto) {
+          try {
+            await removeGemVoiceMemoFromSupabase(gem.id, uploadedVoiceMemoPath);
+          } catch (cleanupError) {
+            cleanupErrors.push(`uploaded voice memo cleanup failed: ${describePublishError(cleanupError)}`);
+          }
+        }
         throw new Error([describePublishError(error), ...cleanupErrors].join(" · "));
       }
 
@@ -270,6 +315,7 @@ export default function AddReviewStep() {
         photoPath,
         previewPhotoPath,
         voiceMemo,
+        supabaseSongSynced: true,
       }));
 
       let cleanupWarning: string | null = null;
@@ -287,6 +333,16 @@ export default function AddReviewStep() {
           cleanupWarning = [
             cleanupWarning,
             `Changes were saved, but the previous preview couldn't be removed: ${describePublishError(error)}`,
+          ].filter(Boolean).join(" ");
+        }
+      }
+      if (memoChanged && oldVoiceMemoPath && oldVoiceMemoPath !== voiceMemoPath) {
+        try {
+          await removeGemVoiceMemoFromSupabase(gem.id, oldVoiceMemoPath);
+        } catch (error) {
+          cleanupWarning = [
+            cleanupWarning,
+            `Changes were saved, but the previous voice memo couldn't be removed: ${describePublishError(error)}`,
           ].filter(Boolean).join(" ");
         }
       }
@@ -352,6 +408,8 @@ export default function AddReviewStep() {
             photoPath: remoteGem.photoPath,
             previewPhotoPath: remoteGem.previewPhotoPath,
             photoUrl: remoteGem.photoUrl,
+            voiceMemo: remoteGem.voiceMemo,
+            supabaseSongSynced: true,
             source: "supabase",
             supabaseAccess: { isOwner: true, isCollected: false },
           }),

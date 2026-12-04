@@ -28,6 +28,8 @@ export interface Song {
 export interface VoiceMemo {
   uri: string;
   durationSec: number;
+  /** Private Supabase Storage path when this memo is synced remotely. */
+  path?: string;
 }
 
 export interface Gem {
@@ -59,7 +61,9 @@ export interface Gem {
   description: string;
   /** Optional; hidden until the gem is collected. */
   song?: Song;
-  /** Optional; hidden until the gem is collected. Saved on this device only. */
+  /** Whether this gem's selected song has been persisted to Supabase. */
+  supabaseSongSynced?: boolean;
+  /** Optional; hidden until the gem is collected. */
   voiceMemo?: VoiceMemo;
   /** at most 3 tags */
   tags: string[];

@@ -29,7 +29,9 @@ export function draftHasChanges(draft: AddGemDraft, gem: Gem): boolean {
     draft.tags.join() !== gem.tags.join() ||
     draft.photoUri !== (gem.photoUrl ?? null) ||
     draft.song?.id !== gem.song?.id ||
-    draft.voiceMemo?.uri !== gem.voiceMemo?.uri
+    (gem.source === "supabase" && !!draft.song && !gem.supabaseSongSynced) ||
+    draft.voiceMemo?.uri !== gem.voiceMemo?.uri ||
+    (gem.source === "supabase" && !!draft.voiceMemo && !gem.voiceMemo?.path)
   );
 }
 
@@ -46,6 +48,7 @@ export function gemFromDraft(
       | "previewPhotoPath"
       | "voiceMemo"
       | "source"
+      | "supabaseSongSynced"
       | "supabaseAccess"
       | "ownerId"
       | "ownerName"
@@ -67,6 +70,7 @@ export function gemFromDraft(
     previewPhotoPath: metadata.previewPhotoPath,
     description: draft.description.trim(),
     song: draft.song ?? undefined,
+    supabaseSongSynced: metadata.supabaseSongSynced,
     voiceMemo: metadata.voiceMemo,
     tags: draft.tags,
     createdAt: metadata.createdAt,

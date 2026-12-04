@@ -3,9 +3,10 @@ import { File } from "expo-file-system";
 import { createClient } from "@supabase/supabase-js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import type { Coordinates } from "@/data/types";
+import type { Coordinates, Song } from "@/data/types";
 
 export const GEM_PHOTOS_BUCKET = "gem-photos";
+export const GEM_AUDIO_BUCKET = "gem-audio";
 export const PROFILE_AVATARS_BUCKET = "profile-avatars";
 
 type GemRow = {
@@ -19,6 +20,9 @@ type GemRow = {
   tags: string[];
   photo_path: string | null;
   preview_photo_path: string | null;
+  song: Song | null;
+  voice_memo_path: string | null;
+  voice_memo_duration_sec: number | null;
   author_id: string | null;
   username: string | null;
   created_at: string;
@@ -37,6 +41,9 @@ export type VisibleGemRow = Omit<
 > & {
   username: string | null;
   avatar_path: string | null;
+  song: Song | null;
+  voice_memo_path: string | null;
+  voice_memo_duration_sec: number | null;
   is_owner: boolean;
   is_collected: boolean;
 };
@@ -52,6 +59,9 @@ type GemInsert = {
   tags: string[];
   photo_path: string | null;
   preview_photo_path?: string | null;
+  song?: Song | null;
+  voice_memo_path?: string | null;
+  voice_memo_duration_sec?: number | null;
   author_id: string;
   username?: string | null;
   created_at?: string;
@@ -69,6 +79,9 @@ export type GemUpdate = Partial<
     | "tags"
     | "photo_path"
     | "preview_photo_path"
+    | "song"
+    | "voice_memo_path"
+    | "voice_memo_duration_sec"
   >
 >;
 
@@ -266,6 +279,54 @@ export async function uploadProfileAvatarToSupabase(uri: string, userId: string)
 
   if (error) throw error;
   return path;
+}
+
+export async function uploadGemVoiceMemoToSupabase(uri: string, gemId: string): Promise<string> {
+  const { supabase, userId } = await getAuthenticatedUser();
+  const localFile = new File(uri);
+  const sourceName = uri.split(/[?#]/, 1)[0].split("/").pop() ?? "";
+  const extension = /\.([a-z0-9]+)$/i.exec(sourceName)?.[1]?.toLowerCase() ?? "m4a";
+  const contentTypes: Record<string, string> = {
+    aac: "audio/aac",
+    m4a: "audio/mp4",
+    mp3: "audio/mpeg",
+    mp4: "audio/mp4",
+    ogg: "audio/ogg",
+    wav: "audio/wav",
+    webm: "audio/webm",
+  };
+  const contentType = contentTypes[extension];
+  if (!contentType) throw new Error("This voice memo format is not supported.");
+  const path = `${userId}/${gemId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${extension}`;
+  const bytes = await localFile.arrayBuffer();
+  if (bytes.byteLength > 5 * 1024 * 1024) {
+    throw new Error("Voice memos must be smaller than 5 MB.");
+  }
+  const { error } = await supabase.storage
+    .from(GEM_AUDIO_BUCKET)
+    .upload(path, bytes, { contentType, upsert: false });
+
+  if (error) throw error;
+  return path;
+}
+
+export async function getGemVoiceMemoUrl(path: string): Promise<string> {
+  const { supabase } = await getAuthenticatedUser();
+  const { data, error } = await supabase.storage
+    .from(GEM_AUDIO_BUCKET)
+    .createSignedUrl(path, 60 * 60 * 24);
+
+  if (error) throw error;
+  return data.signedUrl;
+}
+
+export async function removeGemVoiceMemoFromSupabase(gemId: string, path: string): Promise<void> {
+  const { supabase, userId } = await getAuthenticatedUser();
+  if (!path.startsWith(`${userId}/${gemId}/`)) {
+    throw new Error("You can only remove a voice memo from one of your gems.");
+  }
+  const { error } = await supabase.storage.from(GEM_AUDIO_BUCKET).remove([path]);
+  if (error) throw error;
 }
 
 export async function removeProfileAvatarFromSupabase(path: string): Promise<void> {

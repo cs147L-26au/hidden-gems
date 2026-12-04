@@ -164,6 +164,16 @@ visible globally; descriptions remain hidden and original photos remain private
 until the viewer owns or collects the gem. Collection still requires being
 within the existing proximity radius.
 
+Apply
+[`supabase/migrations/20261204153000_remote_gem_audio_and_song.sql`](./supabase/migrations/20261204153000_remote_gem_audio_and_song.sql)
+to sync picked iTunes song metadata and voice memos. It adds song/audio metadata
+to `gems` and creates a private `gem-audio` bucket. Voice memo files are stored
+under `<author UUID>/<gem UUID>/<filename>` and are only readable by the owner
+or users who collected the gem. The map RPC only returns song and voice memo
+metadata to those same users. Voice memos are limited to 5 MB.
+Previously created gems that only have device-local songs or memos can be opened
+by their owner and saved once to upload that existing media.
+
 ## Private blurred previews for locked gems
 
 Apply

@@ -16,6 +16,7 @@ import {
   deleteSupabaseGemRow,
   removeGemPreviewFromSupabase,
   removeGemPhotoFromSupabase,
+  removeGemVoiceMemoFromSupabase,
 } from "@/lib/supabase";
 
 export default function GemDetailRoute() {
@@ -108,6 +109,16 @@ export default function GemDetailRoute() {
               }
             } else {
               deleteGemMedia(gem.photoUrl);
+            }
+            if (gem.source === "supabase" && gem.voiceMemo?.path) {
+              try {
+                await removeGemVoiceMemoFromSupabase(gem.id, gem.voiceMemo.path);
+              } catch (error) {
+                cleanupWarning = [
+                  cleanupWarning,
+                  `The gem was deleted, but its voice memo couldn't be removed: ${errorMessage(error)}`,
+                ].filter(Boolean).join(" ");
+              }
             }
             deleteGemMedia(gem.voiceMemo?.uri);
             gem.replies.forEach((reply) => deleteGemMedia(reply.photoUrl));

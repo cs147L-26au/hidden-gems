@@ -11,6 +11,7 @@ import {
   getAuthenticatedUser,
   getGemPhotoUrl,
   getGemPreviewUrls,
+  getGemVoiceMemoUrl,
 } from "@/lib/supabase";
 import { useLocation } from "@/hooks/useLocation";
 
@@ -160,6 +161,18 @@ export function GemsProvider({ children }: { children: ReactNode }) {
           break;
         }
       }
+      const voiceMemos = await Promise.all(
+        rows.flatMap((row) => {
+          const path = row.voice_memo_path;
+          if (!path) return [];
+          return [
+            getGemVoiceMemoUrl(path).then((uri) => [
+              row.id,
+              { uri, durationSec: row.voice_memo_duration_sec ?? 0, path },
+            ] as const),
+          ];
+        })
+      );
       if (
         requestId !== remoteRequestRef.current ||
         !sameCoordinates(requestCoords, coordsRef.current)
@@ -167,6 +180,7 @@ export function GemsProvider({ children }: { children: ReactNode }) {
         return;
       }
       const photoUrls = new Map(photos);
+      const voiceMemoById = new Map(voiceMemos);
       setRemoteGems(
         uniqueGemsById(
           rows.map((row) =>
@@ -176,7 +190,8 @@ export function GemsProvider({ children }: { children: ReactNode }) {
               photoPaths.get(row.id),
               photoUrls.get(row.id),
               previewPaths.get(row.id),
-              previewUrls.get(row.id)
+              previewUrls.get(row.id),
+              voiceMemoById.get(row.id)
             )
           )
         )
@@ -336,7 +351,13 @@ export function GemsProvider({ children }: { children: ReactNode }) {
     const mergedRemoteGems = uniqueGemsById(remoteGems.map((gem) => {
       const cached = saved.created.find((other) => other.id === gem.id);
       return cached
-        ? { ...cached, ...gem, song: cached.song, voiceMemo: cached.voiceMemo, replies: cached.replies }
+        ? {
+            ...cached,
+            ...gem,
+            song: gem.song ?? (gem.supabaseAccess?.isOwner ? cached.song : undefined),
+            voiceMemo: gem.voiceMemo ?? (gem.supabaseAccess?.isOwner ? cached.voiceMemo : undefined),
+            replies: cached.replies,
+          }
         : gem;
     }));
     const savedOnlyGems = uniqueGemsById(
