@@ -9,13 +9,14 @@ type GemRow = {
   id: string;
   title: string;
   description: string;
-  location_label: string;
+  location_label: string | null;
   latitude: number;
   longitude: number;
   address: string | null;
   tags: string[];
   photo_path: string | null;
   author_id: string | null;
+  username: string | null;
   created_at: string;
 };
 
@@ -35,6 +36,7 @@ type GemInsert = {
   tags: string[];
   photo_path: string | null;
   author_id: string;
+  username: string;
   created_at?: string;
 };
 

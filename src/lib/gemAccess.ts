@@ -13,7 +13,7 @@ export function mapVisibleGem(
   return {
     id: row.id,
     ownerId: isOwner ? CURRENT_USER_ID : (row.author_id ?? ""),
-    ownerName: isOwner ? CURRENT_USER.name : "Hidden Gems user",
+    ownerName: row.username?.trim() || (isOwner ? CURRENT_USER.name : "Hidden Gems user"),
     ownerAvatarUrl: isOwner ? CURRENT_USER.avatarUrl : "",
     source: "supabase",
     supabaseAccess: {
@@ -25,7 +25,7 @@ export function mapVisibleGem(
       latitude: row.latitude,
       longitude: row.longitude,
     },
-    locationLabel: row.location_label,
+    locationLabel: row.location_label ?? "",
     address: row.address ?? undefined,
     photoPath,
     photoUrl,

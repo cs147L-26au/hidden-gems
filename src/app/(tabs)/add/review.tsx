@@ -10,6 +10,7 @@ import type { PreviewMode } from "@/components/add/FriendPreview";
 import { detailsStepBlocker, locationStepBlocker, stepHref, useAddGemDraft } from "@/context/AddGemDraftContext";
 import { useGems } from "@/context/GemsContext";
 import type { Coordinates, Gem, VoiceMemo } from "@/data/types";
+import { CURRENT_USER } from "@/lib/currentUser";
 import { gemFromDraft } from "@/lib/draftGem";
 import { deleteGemMedia, saveGemMedia } from "@/lib/gemMedia";
 import {
@@ -100,6 +101,7 @@ export default function AddReviewStep() {
         tags: draft.tags,
         photo_path: null,
         author_id: userId,
+        username: CURRENT_USER.name,
       })
       .select("id")
       .single();
