@@ -4,9 +4,10 @@ import type { ReactNode } from "react";
 
 import { SEED_GEMS } from "@/data/seedGems";
 import type { Coordinates, Gem } from "@/data/types";
+import { useAuth } from "@/context/AuthContext";
 import { currentMediaUri } from "@/lib/gemMedia";
 import { errorMessage, mapVisibleGem } from "@/lib/gemAccess";
-import { getGemPhotoUrl, getOrCreateAnonymousUser } from "@/lib/supabase";
+import { getAuthenticatedUser, getGemPhotoUrl } from "@/lib/supabase";
 import { useLocation } from "@/hooks/useLocation";
 import { isWithinCollectRadius } from "@/lib/distance";
 
@@ -70,6 +71,7 @@ function sameCoordinates(a: Coordinates | null, b: Coordinates | null): boolean 
  */
 export function GemsProvider({ children }: { children: ReactNode }) {
   const { coords } = useLocation();
+  const { session, profile } = useAuth();
   const [saved, setSaved] = useState<SavedGems>({ created: [], sampleChanges: {} });
   const [remoteGems, setRemoteGems] = useState<Gem[]>([]);
   const [remoteReadError, setRemoteReadError] = useState<string | null>(null);
@@ -96,7 +98,7 @@ export function GemsProvider({ children }: { children: ReactNode }) {
     setRemoteReadError(null);
 
     try {
-      const { supabase, userId } = await getOrCreateAnonymousUser();
+      const { supabase, userId } = await getAuthenticatedUser();
       const { data, error } = await supabase.rpc("get_visible_gems", {
         p_latitude: requestCoords?.latitude ?? null,
         p_longitude: requestCoords?.longitude ?? null,
@@ -167,8 +169,18 @@ export function GemsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (
+      !session ||
+      session.user.is_anonymous ||
+      profile?.id !== session.user.id
+    ) {
+      remoteRequestRef.current++;
+      setRemoteGems([]);
+      setRemoteReadError(null);
+      return;
+    }
     void refreshRemoteGems(true);
-  }, [coords, refreshRemoteGems]);
+  }, [coords, profile?.id, refreshRemoteGems, session?.user.id, session?.user.is_anonymous]);
 
   const waitForLoad = useCallback(
     () =>

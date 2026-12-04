@@ -11,6 +11,7 @@ import {
 
 import { timeAgo } from "@/components/gem/GemCard";
 import { PhotoIcon } from "@/components/icons/MediaIcons";
+import { useAuth } from "@/context/AuthContext";
 import type { Reply } from "@/data/types";
 import { comingSoon } from "@/lib/comingSoon";
 import { isOwnReply } from "@/lib/currentUser";
@@ -68,9 +69,10 @@ function ReplyItem({
   onEdit?: (replyId: string, text: string) => void;
   onDelete?: (replyId: string) => void;
 }) {
+  const { session, profile } = useAuth();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(reply.text);
-  const canManage = isOwnReply(reply) && !!onEdit && !!onDelete;
+  const canManage = isOwnReply(reply, session?.user.id, profile?.username) && !!onEdit && !!onDelete;
 
   const startEditing = () => {
     setDraft(reply.text);

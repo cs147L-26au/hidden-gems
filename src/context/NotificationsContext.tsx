@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
+import { useAuth } from "@/context/AuthContext";
 import { useGems } from "@/context/GemsContext";
 import { buildNotifications } from "@/lib/notifications";
 import type { Notification } from "@/lib/notifications";
@@ -21,6 +22,7 @@ const NotificationsContext = createContext<NotificationsContextValue | null>(nul
 /** Shared at the root so the tab bar's dot and the Notifications tab agree. */
 export function NotificationsProvider({ children }: { children: ReactNode }) {
   const { gems } = useGems();
+  const { session, profile } = useAuth();
   const [seenAt, setSeenAt] = useState<number | null>(null);
 
   useEffect(() => {
@@ -37,7 +39,10 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const notifications = useMemo(() => buildNotifications(gems), [gems]);
+  const notifications = useMemo(
+    () => buildNotifications(gems, session?.user.id, profile?.username),
+    [gems, session?.user.id, profile?.username]
+  );
   const unreadCount =
     seenAt === null ? 0 : notifications.filter((item) => Date.parse(item.createdAt) > seenAt).length;
 

@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const GEM_PHOTOS_BUCKET = "gem-photos";
+export const PROFILE_AVATARS_BUCKET = "profile-avatars";
 
 type GemRow = {
   id: string;
@@ -20,7 +21,7 @@ type GemRow = {
   created_at: string;
 };
 
-type ProfileRow = {
+export type ProfileRow = {
   id: string;
   username: string;
   avatar_path: string | null;
@@ -29,6 +30,7 @@ type ProfileRow = {
 
 export type VisibleGemRow = Omit<GemRow, "photo_path" | "username"> & {
   username: string | null;
+  avatar_path: string | null;
   is_owner: boolean;
   is_collected: boolean;
 };
@@ -130,7 +132,7 @@ interface Database {
 
 let publishingClient: SupabaseClient<Database> | null = null;
 
-/** False without a .env file; gems can then only be saved on this device. */
+/** False without Supabase config; account access and remote data are unavailable. */
 export const IS_SUPABASE_CONFIGURED = !!(
   process.env.EXPO_PUBLIC_SUPABASE_URL && process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY
 );
@@ -161,48 +163,118 @@ export function createPublishingSupabaseClient() {
   return publishingClient;
 }
 
-export async function getOrCreateAnonymousUser() {
+export async function getAuthenticatedUser() {
   const supabase = createPublishingSupabaseClient();
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
   if (sessionError) throw sessionError;
-  if (sessionData.session) return { supabase, userId: sessionData.session.user.id };
-
-  const { data, error } = await supabase.auth.signInAnonymously();
-  if (error) throw error;
-  if (!data.user || !data.session) throw new Error("Supabase did not return an anonymous session.");
-
-  return { supabase, userId: data.user.id };
+  if (!sessionData.session || sessionData.session.user.is_anonymous) {
+    throw new Error("Sign in to use this feature.");
+  }
+  return {
+    supabase,
+    userId: sessionData.session.user.id,
+    user: sessionData.session.user,
+  };
 }
 
-export async function getOrCreateProfile(defaultUsername: string) {
-  const { supabase, userId } = await getOrCreateAnonymousUser();
-  const { data: existingProfile, error: profileReadError } = await supabase
+export async function getAuthenticatedProfile() {
+  const { supabase, userId, user } = await getAuthenticatedUser();
+  const { data: profile, error } = await supabase
     .from("profiles")
     .select("id, username, avatar_path, created_at")
     .eq("id", userId)
     .maybeSingle();
 
-  if (profileReadError) throw profileReadError;
-  if (existingProfile) return { supabase, userId, profile: existingProfile };
+  if (error) throw error;
+  if (!profile) throw new Error("Your profile is missing. Sign in again or finish setting it up.");
+  return { supabase, userId, user, profile };
+}
 
-  const { data: profile, error: profileInsertError } = await supabase
+export function getProfileAvatarUrl(path: string | null | undefined): string | undefined {
+  if (!path) return undefined;
+  const { data } = createPublishingSupabaseClient()
+    .storage
+    .from(PROFILE_AVATARS_BUCKET)
+    .getPublicUrl(path);
+  return data.publicUrl;
+}
+
+export async function saveProfileForCurrentUser(
+  userId: string,
+  username: string,
+  avatarPath: string | null
+) {
+  const supabase = createPublishingSupabaseClient();
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  if (!sessionData.session || sessionData.session.user.id !== userId) {
+    throw new Error("The signed-in user changed. Sign in again and retry.");
+  }
+
+  const { data: existingProfile, error: readError } = await supabase
     .from("profiles")
-    .insert({
-      id: userId,
-      username: defaultUsername,
-      created_at: new Date().toISOString(),
-    })
+    .select("id")
+    .eq("id", userId)
+    .maybeSingle();
+  if (readError) throw readError;
+
+  const save = existingProfile
+    ? supabase
+        .from("profiles")
+        .update({ username, avatar_path: avatarPath })
+        .eq("id", userId)
+    : supabase.from("profiles").insert({
+        id: userId,
+        username,
+        avatar_path: avatarPath,
+        created_at: new Date().toISOString(),
+      });
+  const { data, error } = await save
     .select("id, username, avatar_path, created_at")
     .single();
 
-  if (profileInsertError) throw profileInsertError;
-  if (!profile) throw new Error("Supabase did not return the saved profile.");
+  if (error) throw error;
+  return data;
+}
 
-  return { supabase, userId, profile };
+export async function uploadProfileAvatarToSupabase(uri: string, userId: string): Promise<string> {
+  const supabase = createPublishingSupabaseClient();
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  if (!sessionData.session || sessionData.session.user.id !== userId) {
+    throw new Error("The signed-in user changed. Sign in again and retry.");
+  }
+
+  const localFile = new File(uri);
+  const sourceName = uri.split(/[?#]/, 1)[0].split("/").pop() ?? "";
+  const extension = /\.([a-z0-9]+)$/i.exec(sourceName)?.[1]?.toLowerCase() ?? "jpg";
+  const contentType = extension === "jpg" || extension === "jpeg"
+    ? "image/jpeg"
+    : `image/${extension}`;
+  const path = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${extension}`;
+  const { error } = await supabase.storage
+    .from(PROFILE_AVATARS_BUCKET)
+    .upload(path, await localFile.arrayBuffer(), { contentType, upsert: false });
+
+  if (error) throw error;
+  return path;
+}
+
+export async function removeProfileAvatarFromSupabase(path: string): Promise<void> {
+  const supabase = createPublishingSupabaseClient();
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  const userId = sessionData.session?.user.id;
+  if (!userId) throw new Error("Sign in to remove a profile photo.");
+  if (!path.startsWith(`${userId}/`)) {
+    throw new Error("You can only remove your own profile photo.");
+  }
+  const { error } = await supabase.storage.from(PROFILE_AVATARS_BUCKET).remove([path]);
+  if (error) throw error;
 }
 
 export async function uploadGemPhotoToSupabase(uri: string, gemId: string): Promise<string> {
-  const { supabase, userId } = await getOrCreateAnonymousUser();
+  const { supabase, userId } = await getAuthenticatedUser();
   const localFile = new File(uri);
   const sourceName = uri.split(/[?#]/, 1)[0].split("/").pop() ?? "";
   const extension = /\.([a-z0-9]+)$/i.exec(sourceName)?.[1]?.toLowerCase() ?? "jpg";
@@ -217,7 +289,7 @@ export async function uploadGemPhotoToSupabase(uri: string, gemId: string): Prom
 }
 
 export async function getGemPhotoUrl(path: string): Promise<string> {
-  const { supabase } = await getOrCreateAnonymousUser();
+  const { supabase } = await getAuthenticatedUser();
   const { data, error } = await supabase.storage
     .from(GEM_PHOTOS_BUCKET)
     .createSignedUrl(path, 60 * 60 * 24);
@@ -227,13 +299,13 @@ export async function getGemPhotoUrl(path: string): Promise<string> {
 }
 
 export async function removeGemPhotoFromSupabase(path: string): Promise<void> {
-  const { supabase } = await getOrCreateAnonymousUser();
+  const { supabase } = await getAuthenticatedUser();
   const { error } = await supabase.storage.from(GEM_PHOTOS_BUCKET).remove([path]);
   if (error) throw error;
 }
 
 export async function updateSupabaseGemRow(id: string, values: GemUpdate): Promise<void> {
-  const { supabase, userId } = await getOrCreateAnonymousUser();
+  const { supabase, userId } = await getAuthenticatedUser();
   const { data, error } = await supabase
     .from("gems")
     .update(values)
@@ -247,7 +319,7 @@ export async function updateSupabaseGemRow(id: string, values: GemUpdate): Promi
 }
 
 export async function deleteSupabaseGemRow(id: string): Promise<void> {
-  const { supabase, userId } = await getOrCreateAnonymousUser();
+  const { supabase, userId } = await getAuthenticatedUser();
   const { data, error } = await supabase
     .from("gems")
     .delete()

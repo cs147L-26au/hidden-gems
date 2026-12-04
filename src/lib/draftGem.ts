@@ -38,13 +38,23 @@ export function gemFromDraft(
   draft: AddGemDraft,
   coords: Coordinates,
   metadata: Pick<Gem, "id" | "createdAt" | "replies"> &
-    Partial<Pick<Gem, "photoUrl" | "photoPath" | "voiceMemo" | "source" | "supabaseAccess" | "ownerId">>
+    Partial<Pick<
+      Gem,
+      | "photoUrl"
+      | "photoPath"
+      | "voiceMemo"
+      | "source"
+      | "supabaseAccess"
+      | "ownerId"
+      | "ownerName"
+      | "ownerAvatarUrl"
+    >>
 ): Gem {
   return {
     id: metadata.id,
     ownerId: metadata.ownerId ?? CURRENT_USER.id,
-    ownerName: CURRENT_USER.name,
-    ownerAvatarUrl: CURRENT_USER.avatarUrl,
+    ownerName: metadata.ownerName ?? CURRENT_USER.name,
+    ownerAvatarUrl: metadata.ownerAvatarUrl ?? CURRENT_USER.avatarUrl,
     title: draft.title.trim(),
     coords,
     locationLabel: draft.locationLabel.trim(),

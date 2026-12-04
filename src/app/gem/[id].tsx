@@ -5,11 +5,13 @@ import { ActivityIndicator, Alert, StyleSheet, Text, View } from "react-native";
 import { GemDetailScreen } from "@/components/gem/GemDetailScreen";
 import { useGems } from "@/context/GemsContext";
 import { useUnlockedGems } from "@/context/UnlockedGemsContext";
+import { useAuth } from "@/context/AuthContext";
 import type { Gem } from "@/data/types";
 import { useLocation } from "@/hooks/useLocation";
 import { collectSupabaseGem, errorMessage, isGemCollected, isGemOwner } from "@/lib/gemAccess";
-import { CURRENT_USER, isOwnReply } from "@/lib/currentUser";
+import { isOwnReply } from "@/lib/currentUser";
 import { deleteGemMedia, saveGemMedia } from "@/lib/gemMedia";
+import { getProfileAvatarUrl } from "@/lib/supabase";
 import {
   deleteSupabaseGemRow,
   removeGemPhotoFromSupabase,
@@ -23,6 +25,7 @@ export default function GemDetailRoute() {
   const gem = getGem(id) ?? deleted;
   const { status, coords } = useLocation();
   const { unlockedIds, isUnlocked, unlock } = useUnlockedGems();
+  const { session, profile } = useAuth();
 
   if (!gem) {
     return (
@@ -131,9 +134,9 @@ export default function GemDetailRoute() {
             ...gem.replies,
             {
               id: replyId,
-              authorId: CURRENT_USER.id,
-              authorName: CURRENT_USER.name,
-              authorAvatarUrl: CURRENT_USER.avatarUrl,
+              authorId: session?.user.id ?? "",
+              authorName: profile?.username ?? "Hidden Gems user",
+              authorAvatarUrl: getProfileAvatarUrl(profile?.avatar_path) ?? "",
               text: text.trim(),
               createdAt: new Date().toISOString(),
               photoUrl,
@@ -143,7 +146,7 @@ export default function GemDetailRoute() {
       }}
       onEditReply={(replyId, text) => {
         const reply = gem.replies.find((item) => item.id === replyId);
-        if (!reply || !isOwnReply(reply)) return;
+        if (!reply || !isOwnReply(reply, session?.user.id, profile?.username)) return;
         updateGem({
           ...gem,
           replies: gem.replies.map((item) =>
@@ -153,7 +156,7 @@ export default function GemDetailRoute() {
       }}
       onDeleteReply={(replyId) => {
         const reply = gem.replies.find((item) => item.id === replyId);
-        if (!reply || !isOwnReply(reply)) return;
+        if (!reply || !isOwnReply(reply, session?.user.id, profile?.username)) return;
         deleteGemMedia(reply.photoUrl);
         updateGem({
           ...gem,

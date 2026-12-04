@@ -1,13 +1,24 @@
 import { router } from "expo-router";
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useState } from "react";
+import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { TagChips } from "@/components/gem/TagChips";
 import { GemStateIcon } from "@/components/icons/GemStateIcon";
+import { useAuth } from "@/context/AuthContext";
 import { useGems } from "@/context/GemsContext";
 import { useUnlockedGems } from "@/context/UnlockedGemsContext";
-import { CURRENT_USER, isOwnReply } from "@/lib/currentUser";
+import { isOwnReply } from "@/lib/currentUser";
 import { isGemCollected, isGemOwner } from "@/lib/gemAccess";
+import { HAS_IMAGE_PICKER } from "@/lib/nativeFeatures";
+import { pickPhoto } from "@/lib/pickPhoto";
+import {
+  createPublishingSupabaseClient,
+  getProfileAvatarUrl,
+  removeProfileAvatarFromSupabase,
+  saveProfileForCurrentUser,
+  uploadProfileAvatarToSupabase,
+} from "@/lib/supabase";
 import { colors } from "@/theme/colors";
 
 const TOP_TAG_COUNT = 3;
@@ -43,22 +54,122 @@ export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const { gems } = useGems();
   const { isUnlocked } = useUnlockedGems();
+  const { session, profile, refreshProfile } = useAuth();
+  const [photoBusy, setPhotoBusy] = useState(false);
 
   const myGems = gems.filter(isGemOwner);
   const collectedCount = gems.filter((gem) => !isGemOwner(gem) && isGemCollected(gem, isUnlocked)).length;
   const replyCount = myGems.reduce(
-    (total, gem) => total + gem.replies.filter((reply) => !isOwnReply(reply)).length,
+    (total, gem) => total + gem.replies.filter(
+      (reply) => !isOwnReply(reply, session?.user.id, profile?.username)
+    ).length,
     0
   );
   const tags = topTags(myGems.map((gem) => gem.tags));
+  const avatarUrl = getProfileAvatarUrl(profile?.avatar_path);
+
+  const changeProfilePhoto = async () => {
+    if (!HAS_IMAGE_PICKER) {
+      Alert.alert("Photo selection unavailable", "Photo selection is not available in this app build.");
+      return;
+    }
+    if (!session || !profile || profile.id !== session.user.id) {
+      Alert.alert("Profile unavailable", "Your profile is still loading. Try again in a moment.");
+      return;
+    }
+
+    setPhotoBusy(true);
+    try {
+      const uri = await pickPhoto();
+      if (!uri) return;
+
+      let uploadedPath: string;
+      try {
+        uploadedPath = await uploadProfileAvatarToSupabase(uri, session.user.id);
+      } catch (error) {
+        throw new Error(
+          `The photo could not be uploaded to Storage: ${
+            error instanceof Error ? error.message : String(error)
+          }. Check the profile-avatar Storage upload policy.`
+        );
+      }
+
+      try {
+        await saveProfileForCurrentUser(session.user.id, profile.username, uploadedPath);
+      } catch (error) {
+        let cleanupMessage = "";
+        try {
+          await removeProfileAvatarFromSupabase(uploadedPath);
+        } catch (cleanupError) {
+          cleanupMessage = ` The uploaded file could not be cleaned up: ${
+            cleanupError instanceof Error ? cleanupError.message : String(cleanupError)
+          }`;
+        }
+        throw new Error(
+          `The photo uploaded, but its path could not be saved to your profile: ${
+            error instanceof Error ? error.message : String(error)
+          }. Check your profile update policies.${cleanupMessage}`
+        );
+      }
+
+      await refreshProfile(session.user.id);
+    } catch (error) {
+      Alert.alert(
+        "Couldn't update profile photo",
+        error instanceof Error ? error.message : String(error)
+      );
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const signOut = async () => {
+    try {
+      const { error } = await createPublishingSupabaseClient().auth.signOut();
+      if (error) throw error;
+    } catch (error) {
+      Alert.alert(
+        "Couldn't log out",
+        error instanceof Error ? error.message : String(error)
+      );
+    }
+  };
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <View style={[styles.header, { paddingTop: insets.top + 20 }]}>
-        <Image source={{ uri: CURRENT_USER.avatarUrl }} style={styles.avatar} accessibilityLabel="Your avatar" />
+        {avatarUrl ? (
+          <Image source={{ uri: avatarUrl }} style={styles.avatar} accessibilityLabel="Your avatar" />
+        ) : (
+          <View style={[styles.avatar, styles.avatarPlaceholder]}>
+            <Text style={styles.avatarInitial}>{profile?.username?.slice(0, 1).toUpperCase() ?? "?"}</Text>
+          </View>
+        )}
+        <Pressable
+          style={({ pressed }) => [styles.photoButton, pressed && styles.pressed]}
+          onPress={() => void changeProfilePhoto()}
+          disabled={photoBusy}
+          accessibilityRole="button"
+        >
+          {photoBusy ? (
+            <ActivityIndicator color={colors.lavender} />
+          ) : (
+            <Text style={styles.photoButtonText}>
+              {avatarUrl ? "Change profile photo" : "Add profile photo"}
+            </Text>
+          )}
+        </Pressable>
         <Text style={styles.name} accessibilityRole="header">
-          {CURRENT_USER.name}
+          {profile?.username ?? "Your profile"}
         </Text>
+        {!!session?.user.email && <Text style={styles.email}>{session.user.email}</Text>}
+        <Pressable
+          style={({ pressed }) => [styles.signOutButton, pressed && styles.pressed]}
+          onPress={() => void signOut()}
+          accessibilityRole="button"
+        >
+          <Text style={styles.signOutText}>Log out</Text>
+        </Pressable>
         <View style={styles.stats}>
           <Stat value={myGems.length} label="Posted" onPress={() => router.navigate("/chest")} />
           <Stat value={collectedCount} label="Collected" onPress={() => router.navigate("/chest")} />
@@ -144,10 +255,47 @@ const styles = StyleSheet.create({
     borderColor: colors.purple,
     backgroundColor: colors.navyRaised,
   },
+  avatarPlaceholder: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarInitial: {
+    color: colors.lavender,
+    fontSize: 32,
+    fontWeight: "800",
+  },
+  photoButton: {
+    minHeight: 36,
+    justifyContent: "center",
+    paddingHorizontal: 14,
+    borderRadius: 18,
+    backgroundColor: colors.navyRaised,
+  },
+  photoButtonText: {
+    color: colors.lavender,
+    fontSize: 13,
+    fontWeight: "700",
+  },
   name: {
     color: "#ffffff",
     fontSize: 24,
     fontWeight: "800",
+  },
+  email: {
+    color: colors.lavender,
+    fontSize: 14,
+  },
+  signOutButton: {
+    minHeight: 40,
+    justifyContent: "center",
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    backgroundColor: colors.navyRaised,
+  },
+  signOutText: {
+    color: "#E4D2FF",
+    fontSize: 14,
+    fontWeight: "700",
   },
   stats: {
     flexDirection: "row",

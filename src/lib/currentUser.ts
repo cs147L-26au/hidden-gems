@@ -12,11 +12,14 @@ export const CURRENT_USER = {
 
 /** Ownership is decided from the current user id vs. the gem's author id, not a stored flag. */
 export function isOwnGem(gem: Gem): boolean {
+  if (gem.source === "supabase") return gem.supabaseAccess?.isOwner ?? false;
   return gem.ownerId === CURRENT_USER_ID;
 }
 
 /** Older sample replies only store a display name; new replies carry an author id. */
-export function isOwnReply(reply: Reply): boolean {
-  return reply.authorId === CURRENT_USER_ID ||
-    (reply.authorId === undefined && reply.authorName === CURRENT_USER.name);
+export function isOwnReply(reply: Reply, userId?: string, username?: string): boolean {
+  return (!!userId && reply.authorId === userId) ||
+    reply.authorId === CURRENT_USER_ID ||
+    (reply.authorId === undefined &&
+      (reply.authorName === username || reply.authorName === CURRENT_USER.name));
 }

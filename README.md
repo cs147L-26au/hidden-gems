@@ -143,14 +143,46 @@ After creating `public.profiles` with `id`, `username`, `avatar_path`, and
 `created_at`, apply
 [`supabase/migrations/20261203162000_profiles_for_gem_authors.sql`](./supabase/migrations/20261203162000_profiles_for_gem_authors.sql).
 It adds profile access policies and changes `get_visible_gems` to return the
-author's profile username. The app creates a profile for its current user when
-they publish their first remote gem.
+author's profile username. Account creation adds or updates the profile row
+using the Auth user's UUID.
 
 Apply
 [`supabase/migrations/20261203163000_link_auth_profiles_and_gems.sql`](./supabase/migrations/20261203163000_link_auth_profiles_and_gems.sql)
 to add the Auth-to-profile and profile-to-gem foreign keys. They are added as
 `NOT VALID` so older rows without profiles don't block the migration; new writes
 are still checked. Backfill old profiles and gems, then validate the constraints.
+
+## Email/password accounts and profile photos
+
+Keep `profiles` limited to the Auth user ID, username, avatar Storage path, and
+creation time. Supabase Auth stores email addresses and passwords; do not add
+email or password columns to `profiles`. The app upgrades an existing anonymous
+session in place when its user creates an account, preserving that user's ID and
+gems. Signing into a different existing account does not transfer guest-owned
+gems.
+
+Apply
+[`supabase/migrations/20261203170000_profile_avatars.sql`](./supabase/migrations/20261203170000_profile_avatars.sql)
+after the earlier migrations. It creates a public `profile-avatars` bucket with
+owner-only uploads/deletes and updates `get_visible_gems` to return avatar paths.
+Profile photos are optional and publicly viewable.
+
+Then apply
+[`supabase/migrations/20261203182000_scope_gem_photo_restrictive_policies.sql`](./supabase/migrations/20261203182000_scope_gem_photo_restrictive_policies.sql).
+It scopes the existing restrictive gem-photo Storage policies to the `gem-photos`
+bucket so they don't block uploads to other buckets such as `profile-avatars`.
+
+If profile inserts or updates are rejected by row-level security, apply
+[`supabase/migrations/20261203181000_profiles_auth_policies.sql`](./supabase/migrations/20261203181000_profiles_auth_policies.sql)
+to reapply the policies that allow authenticated users to create and edit only
+their own profile.
+
+In Supabase Auth, enable the Email provider and turn off email confirmation for
+this first version of the app. Also enable manual identity linking so existing
+anonymous users can attach an email while keeping their Auth UUID. The signup
+flow expects an immediate Auth session. The app requires a signed-in
+email/password account before opening the main screens; new users can create an
+account or existing users can log in.
 
 ## Reference
 

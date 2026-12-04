@@ -1,6 +1,10 @@
 import type { Coordinates, Gem } from "@/data/types";
-import { CURRENT_USER, CURRENT_USER_ID, isOwnGem } from "@/lib/currentUser";
-import { getOrCreateAnonymousUser, type VisibleGemRow } from "@/lib/supabase";
+import { isOwnGem } from "@/lib/currentUser";
+import {
+  getAuthenticatedUser,
+  getProfileAvatarUrl,
+  type VisibleGemRow,
+} from "@/lib/supabase";
 
 export function mapVisibleGem(
   row: VisibleGemRow,
@@ -12,9 +16,9 @@ export function mapVisibleGem(
 
   return {
     id: row.id,
-    ownerId: isOwner ? CURRENT_USER_ID : (row.author_id ?? ""),
-    ownerName: row.username?.trim() || (isOwner ? CURRENT_USER.name : "Hidden Gems user"),
-    ownerAvatarUrl: isOwner ? CURRENT_USER.avatarUrl : "",
+    ownerId: isOwner ? userId : (row.author_id ?? ""),
+    ownerName: row.username?.trim() || "Hidden Gems user",
+    ownerAvatarUrl: getProfileAvatarUrl(row.avatar_path) ?? "",
     source: "supabase",
     supabaseAccess: {
       isOwner,
@@ -52,7 +56,7 @@ export async function collectSupabaseGem(
   gemId: string,
   coordinates: Coordinates
 ): Promise<boolean> {
-  const { supabase } = await getOrCreateAnonymousUser();
+  const { supabase } = await getAuthenticatedUser();
   const { data, error } = await supabase.rpc("collect_gem", {
     p_gem_id: gemId,
     p_latitude: coordinates.latitude,

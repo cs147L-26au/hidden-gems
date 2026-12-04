@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AddFlowActionBar, AddFlowHeader, addStyles, SecondaryButton } from "@/components/add/AddFlowChrome";
 import { FriendPreview, PreviewToggle } from "@/components/add/FriendPreview";
 import type { PreviewMode } from "@/components/add/FriendPreview";
+import { useAuth } from "@/context/AuthContext";
 import { detailsStepBlocker, locationStepBlocker, stepHref, useAddGemDraft } from "@/context/AddGemDraftContext";
 import { useGems } from "@/context/GemsContext";
 import type { Coordinates, Gem, VoiceMemo } from "@/data/types";
@@ -15,7 +16,8 @@ import { gemFromDraft } from "@/lib/draftGem";
 import { deleteGemMedia, saveGemMedia } from "@/lib/gemMedia";
 import {
   getGemPhotoUrl,
-  getOrCreateProfile,
+  getAuthenticatedProfile,
+  getProfileAvatarUrl,
   IS_SUPABASE_CONFIGURED,
   removeGemPhotoFromSupabase,
   updateSupabaseGemRow,
@@ -46,6 +48,7 @@ export default function AddReviewStep() {
   const insets = useSafeAreaInsets();
   const { draft, editing } = useAddGemDraft();
   const { addGem, updateGem } = useGems();
+  const { profile: activeProfile } = useAuth();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const [mode, setMode] = useState<PreviewMode>("locked");
   const [previewedAt] = useState(() => new Date().toISOString());
@@ -54,6 +57,10 @@ export default function AddReviewStep() {
   const [pendingLocalGem, setPendingLocalGem] = useState<Gem | null>(null);
   // State updates too late to stop a fast double tap from posting twice.
   const publishingRef = useRef(false);
+  const ownerIdentity = {
+    ownerName: activeProfile?.username ?? CURRENT_USER.name,
+    ownerAvatarUrl: getProfileAvatarUrl(activeProfile?.avatar_path) ?? "",
+  };
 
   const blocker = locationStepBlocker(draft) ?? detailsStepBlocker(draft);
   // Says where a new post will end up, when that isn't "everywhere".
@@ -88,7 +95,7 @@ export default function AddReviewStep() {
 
   /** Inserts the row, uploads its photo, and returns remote ownership/media metadata. */
   const insertRemoteGem = async (coords: Coordinates) => {
-    const { supabase, userId, profile } = await getOrCreateProfile(CURRENT_USER.name);
+    const { supabase, userId, profile } = await getAuthenticatedProfile();
     const { data, error } = await supabase
       .from("gems")
       .insert({
@@ -212,6 +219,7 @@ export default function AddReviewStep() {
 
       updateGem(gemFromDraft(draft, coords, {
         ...gem,
+        ...ownerIdentity,
         photoUrl,
         photoPath,
         voiceMemo,
@@ -244,7 +252,7 @@ export default function AddReviewStep() {
         ? { ...draft.voiceMemo, uri: await saveGemMedia(draft.voiceMemo.uri, `${gem.id}-memo-${Date.now()}`) }
         : undefined;
     }
-    updateGem(gemFromDraft(draft, coords, { ...gem, photoUrl, voiceMemo }));
+    updateGem(gemFromDraft(draft, coords, { ...gem, ...ownerIdentity, photoUrl, voiceMemo }));
     if (photoChanged) deleteGemMedia(oldPhoto);
     if (memoChanged) deleteGemMedia(oldMemo);
     router.dismissTo({ pathname: "/gem/[id]", params: { id: gem.id } });
@@ -281,6 +289,7 @@ export default function AddReviewStep() {
 
         const newGem = gemFromDraft(draft, draft.coords, {
           ...media,
+          ...ownerIdentity,
           ...(remoteGem && {
             ownerId: remoteGem.userId,
             photoPath: remoteGem.photoPath,
@@ -329,6 +338,7 @@ export default function AddReviewStep() {
         {draft.coords && (
           <FriendPreview
             gem={gemFromDraft(draft, draft.coords, {
+              ...ownerIdentity,
               id: "preview",
               photoUrl: draft.photoUri ?? undefined,
               voiceMemo: draft.voiceMemo ?? undefined,
