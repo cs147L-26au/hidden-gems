@@ -86,6 +86,7 @@ export function GemsProvider({ children }: { children: ReactNode }) {
   const { session, profile } = useAuth();
   const [saved, setSaved] = useState<SavedGems>({ created: [], sampleChanges: {} });
   const [remoteGems, setRemoteGems] = useState<Gem[]>([]);
+  const [remoteSnapshotUserId, setRemoteSnapshotUserId] = useState<string | null>(null);
   const [remoteReadError, setRemoteReadError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const savedRef = useRef(saved);
@@ -192,6 +193,7 @@ export function GemsProvider({ children }: { children: ReactNode }) {
           )
         )
       );
+      setRemoteSnapshotUserId(userId);
       setRemoteReadError(
         previewIssue ? `Some blurred photo previews could not be prepared or loaded: ${previewIssue}` : null
       );
@@ -229,6 +231,7 @@ export function GemsProvider({ children }: { children: ReactNode }) {
     ) {
       remoteRequestRef.current++;
       setRemoteGems([]);
+      setRemoteSnapshotUserId(null);
       setRemoteReadError(null);
       return;
     }
@@ -344,6 +347,7 @@ export function GemsProvider({ children }: { children: ReactNode }) {
 
   const deleteGem = useCallback(
     (id: string) => {
+      remoteRequestRef.current++;
       setRemoteGems((previous) => previous.filter((gem) => gem.id !== id));
       change((prev) =>
         isSample(id)
@@ -377,7 +381,10 @@ export function GemsProvider({ children }: { children: ReactNode }) {
       saved.created.filter(
         (gem) =>
           !remoteIds.has(gem.id) &&
-          (gem.source !== "supabase" || gem.ownerId === session?.user.id)
+          (
+            gem.source !== "supabase" ||
+            (gem.ownerId === session?.user.id && remoteSnapshotUserId !== session?.user.id)
+          )
       )
     );
     const knownIds = new Set([
@@ -390,7 +397,7 @@ export function GemsProvider({ children }: { children: ReactNode }) {
       ...mergedRemoteGems,
       ...uniqueSamples,
     ];
-  }, [saved, remoteGems, coords, session?.user.id]);
+  }, [saved, remoteGems, remoteSnapshotUserId, coords, session?.user.id]);
   const getGem = useCallback((id: string) => gems.find((gem) => gem.id === id), [gems]);
 
   const value = useMemo(

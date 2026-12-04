@@ -385,14 +385,24 @@ export async function updateSupabaseGemRow(id: string, values: GemUpdate): Promi
 
 export async function deleteSupabaseGemRow(id: string): Promise<void> {
   const { supabase, userId } = await getAuthenticatedUser();
-  const { data, error } = await supabase
+  const { count, error } = await supabase
     .from("gems")
-    .delete()
+    .delete({ count: "exact" })
     .eq("id", id)
-    .eq("author_id", userId)
-    .select("id")
-    .maybeSingle();
+    .eq("author_id", userId);
 
   if (error) throw error;
-  if (!data) throw new Error("Gem wasn't deleted. Confirm that you own it and try again.");
+  if (count === 0) {
+    const { data: remainingGem, error: verificationError } = await supabase
+      .from("gems")
+      .select("id")
+      .eq("id", id)
+      .maybeSingle();
+    if (verificationError) throw verificationError;
+    if (!remainingGem) return;
+    throw new Error("Gem wasn't deleted. Confirm that you own it and try again.");
+  }
+  if (count !== 1) {
+    throw new Error("Supabase didn't confirm that exactly one gem was deleted.");
+  }
 }
