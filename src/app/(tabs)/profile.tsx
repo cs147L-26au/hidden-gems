@@ -179,7 +179,6 @@ export default function ProfileScreen() {
         <Text style={styles.name} accessibilityRole="header">
           {profile?.username ?? "Your profile"}
         </Text>
-        {!!session?.user.email && <Text style={styles.email}>{session.user.email}</Text>}
         <Pressable
           style={({ pressed }) => [
             styles.signOutButton,
@@ -299,10 +298,6 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     fontSize: 24,
     fontWeight: "800",
-  },
-  email: {
-    color: colors.lavender,
-    fontSize: 14,
   },
   signOutButton: {
     position: "absolute",
